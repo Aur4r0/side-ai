@@ -199,18 +199,161 @@ function filename(url, extension) {
   return `${base || "page-context"}.${extension}`;
 }
 
+function extractPageMarkdown(maxChars = 500000) {
+  const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "CANVAS", "HEAD", "META", "LINK", "TITLE"]);
+  const BLOCK_TAGS = new Set([
+    "ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DD", "DETAILS", "DIALOG", "DIV", "DL", "DT",
+    "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER",
+    "HR", "LI", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "SUMMARY", "TABLE", "TBODY", "TFOOT",
+    "THEAD", "TR", "UL",
+  ]);
+  const clean = s => (s || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const isHidden = (el, win) => {
+    if (el.hidden) return true;
+    return win.getComputedStyle?.(el)?.display === "none";
+  };
+
+  const isVisibleText = (node, win) => {
+    const el = node.parentElement;
+    if (!el) return true;
+    const visibility = win.getComputedStyle?.(el)?.visibility;
+    return visibility !== "hidden" && visibility !== "collapse";
+  };
+
+  const isBlock = (el, win) => {
+    if (BLOCK_TAGS.has(el.tagName)) return true;
+    const display = win.getComputedStyle?.(el)?.display || "";
+    return display === "block" || display === "flex" || display === "grid" ||
+      display === "list-item" || display === "table" || display === "table-row";
+  };
+
+  const markWalkAncestors = root => {
+    const ancestors = new Set();
+    if (!root) return ancestors;
+    const mark = node => {
+      for (let cur = node; cur && !ancestors.has(cur); cur = cur.parentNode) {
+        ancestors.add(cur);
+      }
+    };
+    if (root.shadowRoot || root.tagName === "IFRAME" || root.tagName === "SLOT") mark(root);
+    if (typeof root.querySelectorAll === "function") {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot || el.tagName === "IFRAME" || el.tagName === "SLOT") mark(el);
+      }
+    }
+    return ancestors;
+  };
+
+  const collectFromRoot = (root, win, visitedDocs) => {
+    if (!root) return "";
+    const rootAncestors = markWalkAncestors(root);
+    if (!rootAncestors.size && typeof root.innerText === "string") {
+      return root.innerText;
+    }
+
+    const parts = [];
+    const pushBreak = () => {
+      if (parts.length && !parts[parts.length - 1].endsWith("\n")) parts.push("\n");
+    };
+
+    const walk = (node, currentWin, walkAncestors) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        if (!isVisibleText(node, currentWin)) return;
+        const ws = currentWin.getComputedStyle?.(node.parentElement)?.whiteSpace || "";
+        const preserve = ws.startsWith("pre");
+        const raw = node.nodeValue || "";
+        let val = preserve ? raw : raw.replace(/\s+/g, " ");
+        if (!preserve && (!parts.length || /\s$/.test(parts[parts.length - 1]))) {
+          val = val.replace(/^ /, "");
+        }
+        if (val) parts.push(val);
+        return;
+      }
+      if (node.nodeType !== 1 && node.nodeType !== 11) return;
+
+      if (node.nodeType === 1) {
+        if (SKIP_TAGS.has(node.tagName)) return;
+        if (isHidden(node, currentWin)) return;
+        if (node.tagName === "BR") {
+          parts.push("\n");
+          return;
+        }
+        if (node.tagName === "IFRAME") {
+          try {
+            const rect = node.getBoundingClientRect?.();
+            if (rect && rect.width === 0 && rect.height === 0) return;
+            const frameDoc = node.contentDocument;
+            const frameWin = node.contentWindow || currentWin;
+            if (frameDoc?.body && !visitedDocs.has(frameDoc)) {
+              visitedDocs.add(frameDoc);
+              const frameText = clean(collectFromRoot(frameDoc.body, frameWin, visitedDocs));
+              if (frameText) {
+                pushBreak();
+                parts.push(frameText);
+                pushBreak();
+              }
+            }
+          } catch {}
+          return;
+        }
+        if (node.tagName === "SLOT" && typeof node.assignedNodes === "function") {
+          const assigned = node.assignedNodes({ flatten: true });
+          const children = assigned.length ? assigned : [...node.childNodes];
+          for (const child of children) {
+            const childAncestors = child.nodeType === 1 ? markWalkAncestors(child) : walkAncestors;
+            walk(child, currentWin, childAncestors);
+          }
+          return;
+        }
+        if (node.tagName === "TD" || node.tagName === "TH") {
+          if (parts.length && !/[\n\t]$/.test(parts[parts.length - 1])) parts.push("\t");
+        }
+        const block = isBlock(node, currentWin);
+        if (block) pushBreak();
+
+        if (node.shadowRoot) {
+          walk(node.shadowRoot, currentWin, markWalkAncestors(node.shadowRoot));
+        } else if (node.tagName === "DETAILS" && !node.open) {
+          const summary = [...node.children].find(child => child.tagName === "SUMMARY");
+          if (summary) walk(summary, currentWin, walkAncestors);
+        } else if (!walkAncestors.has(node) && typeof node.innerText === "string") {
+          const sub = node.innerText;
+          if (sub) parts.push(sub);
+        } else {
+          for (const child of node.childNodes) walk(child, currentWin, walkAncestors);
+        }
+
+        if (block) pushBreak();
+        return;
+      }
+
+      for (const child of node.childNodes) walk(child, currentWin, walkAncestors);
+    };
+
+    walk(root, win, rootAncestors);
+    return parts.join("");
+  };
+
+  const root = document.body || document.documentElement;
+  const visitedDocs = new Set([document]);
+  const text = clean(collectFromRoot(root, window, visitedDocs));
+  if (!text) return null;
+  const content = text.length > maxChars
+    ? `${text.slice(0, maxChars)}\n\n[Truncated: showing first ${maxChars.toLocaleString("en-US")} of ${text.length.toLocaleString("en-US")} characters]`
+    : text;
+  return `# ${document.title || "Untitled page"}\nURL: ${location.origin}${location.pathname}\n\n${content}\n`;
+}
+
 async function pageFile(tab) {
   const [{ result }] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: () => {
-      const clean = s => (s || "").replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-      const body = clean(document.body?.innerText);
-      const main = clean(document.querySelector('article, main, [role="main"]')?.innerText);
-      const text = main.length >= Math.max(200, body.length * 0.35) ? main : body;
-      if (!text) return null;
-      const content = text.length > 80000 ? text.slice(0, 80000) + "\n\n[Truncated]" : text;
-      return `# ${document.title || "Untitled page"}\nURL: ${location.origin}${location.pathname}\n\n${content}\n`;
-    },
+    func: extractPageMarkdown,
   });
   if (!result) throw new Error("No readable text — try Shot");
   return new File([result], filename(tab.url, "md"), { type: "text/markdown" });
@@ -240,13 +383,23 @@ function readSelection() {
   return { text: text.trim(), focused: document.hasFocus(), title: document.title, url: location.origin + location.pathname };
 }
 
+function formatSelectionMarkdown(data) {
+  const normalized = data.text.replace(/\r\n?/g, "\n");
+  let maxRun = 0;
+  for (const match of normalized.matchAll(/`+/g)) {
+    if (match[0].length > maxRun) maxRun = match[0].length;
+  }
+  const fence = "`".repeat(Math.max(3, maxRun + 1));
+  return `From "${data.title || "Untitled page"}" (${data.url}):\n${fence}\n${normalized}\n${fence}\n\n`;
+}
+
 async function selectionText(tab) {
   const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: readSelection });
   const main = results.find(item => item.frameId === 0)?.result;
   const selections = (main?.child ? results.map(item => item.result) : [main]).filter(item => item?.text);
   const data = selections.find(item => item.focused) || (selections.length === 1 && selections[0]);
   if (!data) throw new Error("Highlight text on the page first");
-  return `From "${data.title}" (${data.url}):\n> ${data.text.replace(/\n/g, "\n> ")}\n\n`;
+  return formatSelectionMarkdown(data);
 }
 
 async function runAction(cfg, button, initialTab) {

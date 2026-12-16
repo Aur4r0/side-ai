@@ -11,8 +11,8 @@ Gemini and ChatGPT in a single Chromium side panel—using your own web sessions
 - **`Gemini | ChatGPT` switcher**: Toggle between [gemini.google.com](https://gemini.google.com) and [chatgpt.com](https://chatgpt.com) without leaving your current tab.
 - **Auto-attach on fresh chats**: Opening a new chat automatically attaches the active webpage as Markdown and a visible-tab PNG screenshot to the composer.
 - **Manual context actions**:
-  - **Page** — Extract the active page's main content as a `.md` file and attach it.
-  - **Select** — Insert highlighted text from the active page (including inputs and iframes, excluding password fields) as a quote.
+  - **Page** — Extract the active page's full content as a `.md` file and attach it.
+  - **Select** — Insert highlighted text from the active page (including inputs and iframes, excluding password fields) wrapped in a Markdown code fence.
   - **Shot** — Capture the visible tab as a `.png` file and attach it.
 - **`+` New chat & Open in tab**: Start a fresh chat (with fresh page context) or pop the active conversation out into a full browser tab.
 - **Per-tab continuity**: Remembers your active provider and conversation URL per tab in session memory (`chrome.storage.session`), cleared automatically when the tab closes.
