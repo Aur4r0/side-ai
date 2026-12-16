@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Side AI</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --surface-page: #ffffff;
+      --surface-dock: #f4f5f7;
+      --surface-segment: rgba(15, 23, 42, 0.06);
+      --surface-segment-active: #ffffff;
+      --surface-btn-hover: rgba(15, 23, 42, 0.07);
+      --surface-btn-active: rgba(15, 23, 42, 0.12);
+      --surface-toast: #181a1f;
+      --surface-toast-err: #991b1b;
+      --border-hairline: rgba(15, 23, 42, 0.1);
+      --fg-primary: #181a1f;
+      --fg-secondary: #4b5563;
+      --fg-toast: #f8fafc;
+      --accent: #1d4ed8;
+      --focus-ring: #1d4ed8;
+      --skeleton-base: #f1f3f5;
+      --skeleton-hi: #e5e7eb;
+      --shadow-pill: 0 1px 2px rgba(15, 23, 42, 0.12);
+      --shadow-toast: 0 6px 20px rgba(15, 23, 42, 0.22);
+      --dock-h: 42px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface-page: #131314;
+        --surface-dock: #1b1c1f;
+        --surface-segment: rgba(255, 255, 255, 0.07);
+        --surface-segment-active: #41444c;
+        --surface-btn-hover: rgba(255, 255, 255, 0.09);
+        --surface-btn-active: rgba(255, 255, 255, 0.14);
+        --surface-toast: #2a2c31;
+        --surface-toast-err: #7f1d1d;
+        --border-hairline: rgba(255, 255, 255, 0.1);
+        --fg-primary: #e8eaed;
+        --fg-secondary: #b4bac4;
+        --fg-toast: #f8fafc;
+        --accent: #93c5fd;
+        --focus-ring: #60a5fa;
+        --skeleton-base: #18191c;
+        --skeleton-hi: #23252a;
+        --shadow-pill: 0 1px 2px rgba(0, 0, 0, 0.35);
+        --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.5);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    ::selection {
+      background: rgba(37, 99, 235, 0.22);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--surface-page);
+      color: var(--fg-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      font-size: 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+    }
+
+    .stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: var(--surface-page);
+    }
+
+    .provider-frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: var(--surface-page);
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .provider-frame.is-active {
+      visibility: visible;
+      opacity: 1;
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    .skeleton {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 12px;
+      padding: 20px 18px 24px;
+      background: var(--surface-page);
+      opacity: 1;
+      transition: opacity 180ms var(--ease-out);
+      pointer-events: none;
+    }
+
+    .skeleton.is-hidden {
+      opacity: 0;
+    }
+
+    .skeleton.is-hidden .sk-line {
+      animation-play-state: paused;
+    }
+
+    .sk-line {
+      height: 12px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-hi) 50%, var(--skeleton-base) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    .sk-composer {
+      height: 52px;
+      border-radius: 14px;
+      background: var(--skeleton-base);
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Bottom Dock */
+    .dock {
+      height: var(--dock-h);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 8px;
+      background: var(--surface-dock);
+      border-top: 1px solid var(--border-hairline);
+      user-select: none;
+      z-index: 10;
+    }
+
+    .dock-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .dock-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .dock-utils {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    /* Segmented Provider Switcher */
+    .switcher {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--surface-segment);
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--fg-secondary);
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      transition: background 150ms var(--ease-out), color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+    }
+
+    .seg-btn:hover {
+      color: var(--fg-primary);
+    }
+
+    .seg-btn[aria-selected="true"] {
+      background: var(--surface-segment-active);
+      color: var(--fg-primary);
+      box-shadow: var(--shadow-pill);
+    }
+
+    .seg-btn svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+    }
+
+    /* Context & Utility Buttons */
+    .act-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--fg-secondary);
+      height: 28px;
+      padding: 0 6px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms var(--ease-out), color 140ms var(--ease-out), opacity 140ms var(--ease-out);
+    }
+
+    .act-btn.icon-only {
+      width: 28px;
+      padding: 0;
+    }
+
+    .act-btn:hover:not(:disabled) {
+      background: var(--surface-btn-hover);
+      color: var(--fg-primary);
+    }
+
+    .act-btn:active:not(:disabled) {
+      background: var(--surface-btn-active);
+      color: var(--accent);
+    }
+
+    .act-btn:disabled {
+      cursor: progress;
+    }
+
+    .act-btn.is-busy svg {
+      animation: pulse 900ms ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { transform: scale(0.86); }
+    }
+
+    .act-btn svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    .seg-btn:focus-visible,
+    .act-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 0;
+    }
+
+    /* Responsive structural collapse when side panel is narrow */
+    @media (max-width: 439px) {
+      .act-btn .lbl {
+        display: none;
+      }
+      .act-btn {
+        width: 28px;
+        padding: 0;
+      }
+    }
+
+    @media (max-width: 343px) {
+      .dock {
+        padding-inline: 4px;
+      }
+      .dock, .dock-left {
+        gap: 3px;
+      }
+      .seg-btn {
+        gap: 3px;
+        padding-inline: 4px;
+      }
+    }
+
+    @media (max-width: 305px) {
+      .seg-btn .seg-lbl {
+        display: none;
+      }
+      .seg-btn {
+        padding: 0 7px;
+      }
+    }
+
+    /* Keep status feedback clear of the composer and send button. */
+    .toast {
+      position: fixed;
+      left: 50%;
+      top: min(64px, 12vh);
+      transform: translate(-50%, -4px);
+      width: max-content;
+      max-width: calc(100vw - 24px);
+      padding: 6px 12px;
+      border-radius: 12px;
+      background: var(--surface-toast);
+      color: var(--fg-toast);
+      box-shadow: var(--shadow-toast);
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.3;
+      text-align: center;
+      overflow-wrap: anywhere;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 20;
+      transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .toast.is-error {
+      background: var(--surface-toast-err);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <main class="stage" aria-label="AI Workspace">
+      <div id="skeleton" class="skeleton" aria-hidden="true">
+        <div class="sk-line" style="width: 46%;"></div>
+        <div class="sk-line" style="width: 72%;"></div>
+        <div class="sk-composer"></div>
+      </div>
+
+      <iframe
+        id="frame-gemini"
+        class="provider-frame"
+        data-provider="gemini"
+        data-src="https://gemini.google.com/app"
+        title="Gemini"
+        allow="clipboard-read; clipboard-write; microphone"
+      ></iframe>
+
+      <iframe
+        id="frame-chatgpt"
+        class="provider-frame"
+        data-provider="chatgpt"
+        data-src="https://chatgpt.com/"
+        title="ChatGPT"
+        allow="clipboard-read; clipboard-write; microphone"
+      ></iframe>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <footer class="dock" role="toolbar" aria-label="AI provider and page context controls">
+      <div class="dock-left">
+        <div class="switcher" role="tablist" aria-label="Switch AI provider">
+          <button
+            id="tab-gemini"
+            class="seg-btn"
+            role="tab"
+            aria-selected="true"
+            aria-label="Gemini"
+            aria-controls="frame-gemini"
+            data-provider="gemini"
+            title="Switch to Gemini"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2.5C13.1 8.1 15.9 10.9 21.5 12C15.9 13.1 13.1 15.9 12 21.5C10.9 15.9 8.1 13.1 2.5 12C8.1 10.9 10.9 8.1 12 2.5Z"/>
+            </svg>
+            <span class="seg-lbl">Gemini</span>
+          </button>
+          <button
+            id="tab-chatgpt"
+            class="seg-btn"
+            role="tab"
+            aria-selected="false"
+            aria-label="ChatGPT"
+            aria-controls="frame-chatgpt"
+            data-provider="chatgpt"
+            title="Switch to ChatGPT"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path id="knot" d="M8 14.31V7.55a5.5 5.5 0 0 1 10.77-1.57"/>
+              <use href="#knot" transform="rotate(60 12 12)"/>
+              <use href="#knot" transform="rotate(120 12 12)"/>
+              <use href="#knot" transform="rotate(180 12 12)"/>
+              <use href="#knot" transform="rotate(240 12 12)"/>
+              <use href="#knot" transform="rotate(300 12 12)"/>
+            </svg>
+            <span class="seg-lbl">ChatGPT</span>
+          </button>
+        </div>
+
+        <span class="divider" aria-hidden="true"></span>
+
+        <div class="dock-actions">
+          <button id="btn-page" class="act-btn" title="Attach current page as Markdown file" aria-label="Attach current page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span class="lbl">Page</span>
+          </button>
+          <button id="btn-selection" class="act-btn" title="Insert selected text from current page" aria-label="Insert selected text">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
+            <span class="lbl">Select</span>
+          </button>
+          <button id="btn-screenshot" class="act-btn" title="Attach visible tab screenshot" aria-label="Attach screenshot">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="lbl">Shot</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-utils">
+        <button id="btn-new" class="act-btn icon-only" title="New chat with page and screenshot" aria-label="New chat with page and screenshot">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-open" class="act-btn icon-only" title="Open current chat in full tab" aria-label="Open in tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

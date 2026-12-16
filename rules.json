@@ -1,0 +1,4 @@
+[
+  { "id": 1, "origin": "https://gemini.google.com", "header": "x-frame-options" },
+  { "id": 2, "origin": "https://chatgpt.com", "header": "content-security-policy" }
+]
