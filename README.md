@@ -14,6 +14,7 @@ Gemini and ChatGPT in a single Chromium side panel—using your own web sessions
   - **Page** — Extract the active page's full content as a `.md` file and attach it.
   - **Select** — Insert highlighted text from the active page (including inputs and iframes, excluding password fields) wrapped in a Markdown code fence.
   - **Shot** — Capture the visible tab as a `.png` file and attach it.
+  - **Full** — Capture a full-page (top-to-bottom) stitched `.png` screenshot and attach it (supports both normal page scroll and inner scroll containers).
 - **`+` New chat & Open in tab**: Start a fresh chat (with fresh page context) or pop the active conversation out into a full browser tab.
 - **Per-tab continuity**: Remembers your active provider and conversation URL per tab in session memory (`chrome.storage.session`), cleared automatically when the tab closes.
 
@@ -42,7 +43,7 @@ If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookm
 ## Privacy & Security
 
 - **Zero telemetry and zero third-party servers**: Side AI has no analytics, no tracking, and no intermediary backend. Everything runs locally in your browser.
-- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, or **Shot**), Side AI extracts the active tab's text/selection and/or visible screenshot and attaches it directly to your own logged-in Gemini or ChatGPT web session. No message is sent automatically—files are attached to the composer before you press Send.
+- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini or ChatGPT web session. No message is sent automatically—files are attached to the composer before you press Send.
 - **Extension-scoped framing rules**: To embed Gemini and ChatGPT inside the side panel, `background.js` installs two dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
   - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
   - `chatgpt.com`: replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
