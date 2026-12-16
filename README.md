@@ -1,0 +1,66 @@
+# Side AI
+
+Gemini and ChatGPT in a single Chromium side panel—using your own web sessions, with zero API keys and zero third-party backend.
+
+<!-- Screenshot placeholder: replace with a sanitized side-by-side screenshot (e.g. docs/screenshot.png) captured in a clean browser profile before publishing. -->
+> _Screenshot placeholder: add a clean side-by-side capture of Side AI alongside a webpage before publishing._
+
+## Features
+
+- **42px bottom dock**: Compact toolbar that stays out of the way and adapts to narrow panel widths, with automatic light and dark themes.
+- **`Gemini | ChatGPT` switcher**: Toggle between [gemini.google.com](https://gemini.google.com) and [chatgpt.com](https://chatgpt.com) without leaving your current tab.
+- **Auto-attach on fresh chats**: Opening a new chat automatically attaches the active webpage as Markdown and a visible-tab PNG screenshot to the composer.
+- **Manual context actions**:
+  - **Page** — Extract the active page's main content as a `.md` file and attach it.
+  - **Select** — Insert highlighted text from the active page (including inputs and iframes, excluding password fields) as a quote.
+  - **Shot** — Capture the visible tab as a `.png` file and attach it.
+- **`+` New chat & Open in tab**: Start a fresh chat (with fresh page context) or pop the active conversation out into a full browser tab.
+- **Per-tab continuity**: Remembers your active provider and conversation URL per tab in session memory (`chrome.storage.session`), cleared automatically when the tab closes.
+
+## Install (Load Unpacked)
+
+Side AI is a zero-build Manifest V3 extension.
+
+1. Clone or download this repository:
+   ```sh
+   git clone https://github.com/Wake-C/side-ai.git
+   ```
+2. Open your browser's extensions page:
+   - Chrome / Chromium / Arc: `chrome://extensions`
+   - Brave: `brave://extensions`
+   - Edge: `edge://extensions`
+3. Enable **Developer mode** (top right).
+4. Click **Load unpacked** and select the `side-ai` folder.
+5. Sign in to [gemini.google.com](https://gemini.google.com) and/or [chatgpt.com](https://chatgpt.com) in a normal browser tab if you are not already signed in.
+
+### Keyboard Shortcut
+
+The default toggle shortcut is **`⌘B`** (macOS) or **`Ctrl+B`** (Windows / Linux).
+
+If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookmarks bar), customize or reassign the shortcut at `chrome://extensions/shortcuts` (or `edge://extensions/shortcuts` / `brave://extensions/shortcuts`).
+
+## Privacy & Security
+
+- **Zero telemetry and zero third-party servers**: Side AI has no analytics, no tracking, and no intermediary backend. Everything runs locally in your browser.
+- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, or **Shot**), Side AI extracts the active tab's text/selection and/or visible screenshot and attaches it directly to your own logged-in Gemini or ChatGPT web session. No message is sent automatically—files are attached to the composer before you press Send.
+- **Extension-scoped framing rules**: To embed Gemini and ChatGPT inside the side panel, `background.js` installs two dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
+  - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
+  - `chatgpt.com`: replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
+  Normal tabs, login domains, and other websites are unaffected.
+- **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini` or `chatgpt`) is saved in `localStorage`.
+
+## Browser Compatibility
+
+Side AI requires a Chromium-based browser with Manifest V3 and the `chrome.sidePanel` API (Chromium 114+):
+
+- **Google Chrome** — Supported
+- **Brave** — Supported
+- **Microsoft Edge** — Supported
+- **Arc / Chromium** — Supported (shortcut or side panel behavior may follow browser-specific sidebar settings)
+- **Firefox / Safari** — Not supported (requires Chromium `chrome.sidePanel` and `declarativeNetRequest` APIs)
+
+> **Note on restricted pages**: Browsers block extensions from scripting internal pages (`chrome://`, `edge://`, `brave://`, `about:`), extension stores, and `file://` URLs (unless "Allow access to file URLs" is enabled in extension settings). Side AI skips auto-attach on restricted pages and prompts you to switch to a web page on manual actions.
+
+## License
+
+[MIT](LICENSE)

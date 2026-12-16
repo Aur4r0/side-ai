@@ -181,7 +181,7 @@ async function setActiveProvider(name, persist = true, fresh = false) {
 async function getActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || tab.pendingUrl || !/^(https?|file):\/\//.test(tab.url) ||
-      /^https?:\/\/(chromewebstore\.google\.com\/|chrome\.google\.com\/webstore)/.test(tab.url)) {
+      /^https?:\/\/(chromewebstore\.google\.com\/|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)/.test(tab.url)) {
     throw new Error("Switch to a web page first");
   }
   return tab;
