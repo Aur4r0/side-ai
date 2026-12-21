@@ -1,72 +1,87 @@
 # Side AI
 
-Gemini, ChatGPT, Claude, and DeepSeek in a single Chromium side panel—using your own web sessions, with zero API keys and zero third-party backend.
+<p align="center">
+  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+> **Gemini, ChatGPT, Claude, and DeepSeek — living side-by-side in a single Chromium side panel.**
+> Use your own logged-in web sessions. Zero API keys. Zero backend servers. Zero build step.
 
 ![Side AI side-by-side preview](docs/screenshot.png)
 
-*Side AI beside a webpage, showing the 42px bottom dock (provider switcher, `Page`, `Select`, `Shot`, `Full`, `+`, and Open in tab) and attached page context. The assistant pane uses a sanitized preview UI.*
+*Side AI docked beside a webpage with its compact 42px bottom bar, one-click page context tools (`Page`, `Select`, `Shot`, `Full`), and automatic theme matching.*
 
-## Features
+---
 
-- **42px bottom dock**: Compact toolbar that stays out of the way and adapts to narrow panel widths, with automatic light and dark themes.
-- **`Gemini | ChatGPT | Claude | DeepSeek` switcher**: Switch between [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and [chat.deepseek.com](https://chat.deepseek.com) without leaving your current tab (supports `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard cycling).
-- **Auto-attach on fresh chats**: Opening a new chat automatically attaches the active webpage as Markdown and a visible-tab PNG screenshot to the composer.
-- **Manual context actions**:
-  - **Page** — Extract the active page's full content as a `.md` file and attach it.
-  - **Select** — Insert highlighted text from the active page (including inputs and iframes, excluding password fields) wrapped in a Markdown code fence.
-  - **Shot** — Capture the visible tab as a `.png` file and attach it.
-  - **Full** — Capture a full-page (top-to-bottom) stitched `.png` screenshot and attach it (supports both normal page scroll and inner scroll containers).
-- **`+` New chat & Open in tab**: Start a fresh chat (with fresh page context) or pop the active conversation out into a full browser tab.
-- **Per-tab continuity**: Remembers your active provider and conversation URL per tab in session memory (`chrome.storage.session`), cleared automatically when the tab closes.
+## Why Side AI?
 
-## Install (Load Unpacked)
+Tired of alt-tabbing between a doc you're reading and four different AI tabs, copy-pasting walls of text, and taking manual screenshots?
 
-Side AI is a zero-build Manifest V3 extension.
+Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to the page you're browsing—and hands them the active webpage (Markdown + screenshot) the instant you start a fresh chat, without ever pressing Send behind your back.
 
-1. Get the extension using either method:
-   - **Download a release (recommended):** Grab the latest `side-ai-v*.zip` from [GitHub Releases](https://github.com/Wake-C/side-ai/releases/latest) and unzip it.
-   - **Clone from source:**
+## Highlights
+
+- **4 AI Providers, 1 Sleek Dock**: Instantly switch between [Gemini](https://gemini.google.com), [ChatGPT](https://chatgpt.com), [Claude](https://claude.ai), and [DeepSeek](https://chat.deepseek.com) without leaving your current tab. Supports `ArrowLeft` / `ArrowRight` / `Home` / `End` keyboard cycling.
+- **Auto-Attach on Fresh Chats**: Open a new chat (or click **`+`**) and Side AI automatically extracts the active webpage as clean Markdown + a visible-tab PNG screenshot and attaches both to the composer—ready for your prompt, never sent automatically.
+- **One-Click Manual Context Actions**:
+  - **Page** — Extracts the active page's visible content (including Shadow DOM & same-origin iframes) as a `.md` attachment.
+  - **Select** — Grabs your highlighted text (excluding password fields) and inserts it wrapped in a Markdown code fence.
+  - **Shot** — Captures the visible viewport as a `.png` attachment.
+  - **Full** — Scrolls top-to-bottom and stitches a full-page `.png` screenshot (supports both window scroll and inner scroll containers).
+- **Fluid Panel Scaling**: Drag the browser's side-panel divider left or right—the embedded AI page smoothly scales to stay spacious and readable even in narrow sidebars, with zero extra clutter in the dock.
+- **Auto-Matched Dark & Light Theme**: Detects the active AI page's real rendered theme (dark or light) and automatically syncs the bottom dock to blend right in—even if your OS and AI web app use opposite themes.
+- **Per-Tab Session Continuity**: Remembers your active provider and conversation URL per browser tab in memory (`chrome.storage.session`), automatically wiped the moment you close the tab.
+- **Pop Out Anytime**: Click **Open in tab** to jump straight into the active conversation in a full browser tab.
+
+## Quick Install (Load Unpacked)
+
+Side AI is 100% vanilla HTML/CSS/JS—no bundler, no `npm install`, no build step.
+
+1. **Get the extension**:
+   - **Download a release (recommended):** Grab `side-ai-v1.3.0.zip` from [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) and unzip it.
+   - **Or clone from source:**
      ```sh
-     git clone https://github.com/Wake-C/side-ai.git
+     git clone https://github.com/Aur4r0/side-ai.git
      ```
-2. Open your browser's extensions page:
+2. Open your Chromium extensions page:
    - Chrome / Chromium / Arc: `chrome://extensions`
    - Brave: `brave://extensions`
    - Edge: `edge://extensions`
-3. Enable **Developer mode** (top right).
-4. Click **Load unpacked** and select the `side-ai` folder.
-5. Sign in to [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and/or [chat.deepseek.com](https://chat.deepseek.com) in a normal browser tab if you are not already signed in.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and select the unzipped `side-ai` folder.
+5. Sign in to [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and/or [chat.deepseek.com](https://chat.deepseek.com) in a normal browser tab if you aren't already signed in.
+6. Press **`⌘B`** (macOS) or **`Ctrl+B`** (Windows / Linux) on any webpage to open Side AI!
 
-### Keyboard Shortcut
-
-The default toggle shortcut is **`⌘B`** (macOS) or **`Ctrl+B`** (Windows / Linux).
-
-If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookmarks bar), customize or reassign the shortcut at `chrome://extensions/shortcuts` (or `edge://extensions/shortcuts` / `brave://extensions/shortcuts`).
+> **Shortcut conflict?** If your browser already binds `⌘B` / `Ctrl+B` (e.g., bookmarks bar), reassign it at `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` / `brave://extensions/shortcuts`).
 
 ## Privacy & Security
 
-- **Zero telemetry and zero third-party servers**: Side AI has no analytics, no tracking, and no intermediary backend. Everything runs locally in your browser.
-- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini, ChatGPT, Claude, or DeepSeek web session. No message is sent automatically—files are attached to the composer before you press Send.
-- **Extension-scoped framing rules**: To embed Gemini, ChatGPT, Claude, and DeepSeek inside the side panel, `background.js` installs four dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
-  - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
-  - `chatgpt.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
-  - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors 'self' chrome-extension://<this-extension-id>`, scoped to `initiatorDomains: [chrome.runtime.id, "claude.ai"]` so Claude's in-frame self-reloads continue working without allowing third-party sites to frame it.
-  - `chat.deepseek.com`: replaces `Content-Security-Policy` (`frame-ancestors 'none'`) with `frame-ancestors chrome-extension://<this-extension-id>`.
-  Normal tabs, login domains, and other websites are unaffected.
-- **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini`, `chatgpt`, `claude`, or `deepseek`) is saved in `localStorage`.
+- **Zero telemetry, zero servers**: Everything runs 100% locally in your browser. No analytics, no tracking, no third-party proxy.
+- **You stay in control of what's sent**: Side AI only attaches extracted page Markdown/selection/screenshots to your own logged-in AI composer. Nothing is ever submitted automatically.
+- **Minimal, extension-scoped framing rules**: To embed the four providers inside the side panel, `background.js` installs dynamic `declarativeNetRequest` rules scoped strictly to `resourceTypes: ["sub_frame"]`:
+  - `gemini.google.com`: removes `X-Frame-Options` (`initiatorDomains: [chrome.runtime.id]`; preserves Gemini's CSP).
+  - `chatgpt.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>` (`initiatorDomains: [chrome.runtime.id]`).
+  - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors 'self' chrome-extension://<this-extension-id>` (`initiatorDomains: [chrome.runtime.id, "claude.ai"]` so Claude's in-frame self-reloads survive without allowing any third-party site to frame it).
+  - `chat.deepseek.com`: replaces `Content-Security-Policy` (`frame-ancestors 'none'`) with `frame-ancestors chrome-extension://<this-extension-id>` (`initiatorDomains: [chrome.runtime.id]`).
+  - Normal top-level tabs, login/OAuth domains, and all other websites are completely untouched.
+- **Memory-only conversation URLs**: Per-tab conversation URLs live strictly in `chrome.storage.session` (never written to disk) and are deleted on tab close. Only your last-selected provider name (`gemini`, `chatgpt`, `claude`, or `deepseek`) is stored in `localStorage`.
 
 ## Browser Compatibility
 
-Side AI requires a Chromium-based browser with Manifest V3 and the `chrome.sidePanel` API (Chromium 114+):
+Requires a Chromium-based browser with Manifest V3 and `chrome.sidePanel` (Chromium 114+):
 
-- **Google Chrome** — Supported
-- **Brave** — Supported
-- **Microsoft Edge** — Supported
-- **Arc / Chromium** — Supported (shortcut or side panel behavior may follow browser-specific sidebar settings)
-- **Firefox / Safari** — Not supported (requires Chromium `chrome.sidePanel` and `declarativeNetRequest` APIs)
+| Browser | Status |
+| :--- | :--- |
+| Google Chrome | Supported |
+| Brave | Supported |
+| Microsoft Edge | Supported |
+| Arc / Chromium | Supported |
+| Firefox / Safari | Not supported (requires Chromium `sidePanel` & `declarativeNetRequest`) |
 
-> **Note on restricted pages**: Browsers block extensions from scripting internal pages (`chrome://`, `edge://`, `brave://`, `about:`), extension stores, and `file://` URLs (unless "Allow access to file URLs" is enabled in extension settings). Side AI skips auto-attach on restricted pages and prompts you to switch to a web page on manual actions.
+> **Note on restricted pages**: Browsers block extensions from scripting internal pages (`chrome://`, `edge://`, `brave://`, `about:`), extension web stores, and `file://` URLs (unless "Allow access to file URLs" is enabled). Side AI gracefully skips auto-attach on those pages.
 
-## License
+## Credits & License
 
-[MIT](LICENSE)
+Forked from [Wake-C/side-ai](https://github.com/Wake-C/side-ai) and extended with Claude, DeepSeek, fluid panel scaling, and automatic theme syncing.
+
+[MIT License](LICENSE)
