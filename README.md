@@ -1,15 +1,15 @@
 # Side AI
 
-Gemini and ChatGPT in a single Chromium side panel—using your own web sessions, with zero API keys and zero third-party backend.
+Gemini, ChatGPT, Claude, and Grok in a single Chromium side panel—using your own web sessions, with zero API keys and zero third-party backend.
 
 ![Side AI side-by-side preview](docs/screenshot.png)
 
-*Side AI beside a webpage, showing the 42px bottom dock (`Gemini | ChatGPT`, `Page`, `Select`, `Shot`, `Full`, `+`, and Open in tab) and attached page context. The assistant pane uses a sanitized preview UI.*
+*Side AI beside a webpage, showing the 42px bottom dock (provider switcher, `Page`, `Select`, `Shot`, `Full`, `+`, and Open in tab) and attached page context. The assistant pane uses a sanitized preview UI.*
 
 ## Features
 
 - **42px bottom dock**: Compact toolbar that stays out of the way and adapts to narrow panel widths, with automatic light and dark themes.
-- **`Gemini | ChatGPT` switcher**: Toggle between [gemini.google.com](https://gemini.google.com) and [chatgpt.com](https://chatgpt.com) without leaving your current tab.
+- **`Gemini | ChatGPT | Claude | Grok` switcher**: Switch between [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and [grok.com](https://grok.com) without leaving your current tab (supports `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard cycling).
 - **Auto-attach on fresh chats**: Opening a new chat automatically attaches the active webpage as Markdown and a visible-tab PNG screenshot to the composer.
 - **Manual context actions**:
   - **Page** — Extract the active page's full content as a `.md` file and attach it.
@@ -35,7 +35,7 @@ Side AI is a zero-build Manifest V3 extension.
    - Edge: `edge://extensions`
 3. Enable **Developer mode** (top right).
 4. Click **Load unpacked** and select the `side-ai` folder.
-5. Sign in to [gemini.google.com](https://gemini.google.com) and/or [chatgpt.com](https://chatgpt.com) in a normal browser tab if you are not already signed in.
+5. Sign in to [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and/or [grok.com](https://grok.com) in a normal browser tab if you are not already signed in.
 
 ### Keyboard Shortcut
 
@@ -46,12 +46,14 @@ If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookm
 ## Privacy & Security
 
 - **Zero telemetry and zero third-party servers**: Side AI has no analytics, no tracking, and no intermediary backend. Everything runs locally in your browser.
-- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini or ChatGPT web session. No message is sent automatically—files are attached to the composer before you press Send.
-- **Extension-scoped framing rules**: To embed Gemini and ChatGPT inside the side panel, `background.js` installs two dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
+- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini, ChatGPT, Claude, or Grok web session. No message is sent automatically—files are attached to the composer before you press Send.
+- **Extension-scoped framing rules**: To embed providers inside the side panel, `background.js` installs four dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
   - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
   - `chatgpt.com`: replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
+  - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
+  - `grok.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
   Normal tabs, login domains, and other websites are unaffected.
-- **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini` or `chatgpt`) is saved in `localStorage`.
+- **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini`, `chatgpt`, `claude`, or `grok`) is saved in `localStorage`.
 
 ## Browser Compatibility
 
