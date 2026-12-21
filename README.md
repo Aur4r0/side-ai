@@ -49,7 +49,7 @@ If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookm
 - **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini, ChatGPT, Claude, or Grok web session. No message is sent automatically—files are attached to the composer before you press Send.
 - **Extension-scoped framing rules**: To embed providers inside the side panel, `background.js` installs four dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
   - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
-  - `chatgpt.com`: replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
+  - `chatgpt.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
   - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
   - `grok.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
   Normal tabs, login domains, and other websites are unaffected.
