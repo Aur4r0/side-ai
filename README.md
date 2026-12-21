@@ -2,8 +2,9 @@
 
 Gemini and ChatGPT in a single Chromium side panel—using your own web sessions, with zero API keys and zero third-party backend.
 
-<!-- Screenshot placeholder: replace with a sanitized side-by-side screenshot (e.g. docs/screenshot.png) captured in a clean browser profile before publishing. -->
-> _Screenshot placeholder: add a clean side-by-side capture of Side AI alongside a webpage before publishing._
+![Side AI side-by-side preview](docs/screenshot.png)
+
+*Side AI beside a webpage, showing the 42px bottom dock (`Gemini | ChatGPT`, `Page`, `Select`, `Shot`, `Full`, `+`, and Open in tab) and attached page context. The assistant pane uses a sanitized preview UI.*
 
 ## Features
 
@@ -22,10 +23,12 @@ Gemini and ChatGPT in a single Chromium side panel—using your own web sessions
 
 Side AI is a zero-build Manifest V3 extension.
 
-1. Clone or download this repository:
-   ```sh
-   git clone https://github.com/Wake-C/side-ai.git
-   ```
+1. Get the extension using either method:
+   - **Download a release (recommended):** Grab the latest `side-ai-v*.zip` from [GitHub Releases](https://github.com/Wake-C/side-ai/releases/latest) and unzip it.
+   - **Clone from source:**
+     ```sh
+     git clone https://github.com/Wake-C/side-ai.git
+     ```
 2. Open your browser's extensions page:
    - Chrome / Chromium / Arc: `chrome://extensions`
    - Brave: `brave://extensions`
