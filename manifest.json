@@ -21,7 +21,7 @@
     "<all_urls>"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; frame-src https://gemini.google.com https://chatgpt.com https://claude.ai; frame-ancestors 'none'"
+    "extension_pages": "script-src 'self'; object-src 'none'; frame-src https://gemini.google.com https://chatgpt.com https://claude.ai https://grok.com; frame-ancestors 'none'"
   },
   "background": {
     "service_worker": "background.js"
@@ -50,7 +50,8 @@
       "matches": [
         "https://gemini.google.com/*",
         "https://chatgpt.com/*",
-        "https://claude.ai/*"
+        "https://claude.ai/*",
+        "https://grok.com/*"
       ],
       "js": [
         "provider-bridge.js"

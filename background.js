@@ -1,4 +1,4 @@
-const PROVIDER_IDS = ["gemini", "chatgpt", "claude"];
+const PROVIDER_IDS = ["gemini", "chatgpt", "claude", "grok"];
 
 // Tab IDs are session-scoped. Do not leave conversation URLs on disk.
 chrome.tabs.onRemoved.addListener(id => {

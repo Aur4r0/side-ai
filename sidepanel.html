@@ -306,7 +306,7 @@
     }
 
     /* Responsive structural collapse when side panel is narrow */
-    @media (max-width: 479px) {
+    @media (max-width: 600px) {
       .act-btn .lbl {
         display: none;
       }
@@ -316,7 +316,7 @@
       }
     }
 
-    @media (max-width: 375px) {
+    @media (max-width: 479px) {
       .dock {
         padding-inline: 4px;
       }
@@ -325,16 +325,19 @@
       }
       .seg-btn {
         gap: 3px;
-        padding-inline: 4px;
+        padding-inline: 6px;
+      }
+      .seg-btn[aria-selected="false"] .seg-lbl {
+        display: none;
       }
     }
 
-    @media (max-width: 335px) {
+    @media (max-width: 359px) {
       .seg-btn .seg-lbl {
         display: none;
       }
       .seg-btn {
-        padding: 0 7px;
+        padding: 0 6px;
       }
     }
 
@@ -414,6 +417,15 @@
         title="Claude"
         allow="clipboard-read; clipboard-write; microphone"
       ></iframe>
+
+      <iframe
+        id="frame-grok"
+        class="provider-frame"
+        data-provider="grok"
+        data-src="https://grok.com/"
+        title="Grok"
+        allow="clipboard-read; clipboard-write; microphone"
+      ></iframe>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -473,6 +485,22 @@
               <line x1="18.4" y1="5.6" x2="5.6" y2="18.4"/>
             </svg>
             <span class="seg-lbl">Claude</span>
+          </button>
+          <button
+            id="tab-grok"
+            class="seg-btn"
+            role="tab"
+            aria-selected="false"
+            aria-label="Grok"
+            aria-controls="frame-grok"
+            data-provider="grok"
+            title="Switch to Grok"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8"/>
+              <line x1="6.5" y1="17.5" x2="17.5" y2="6.5"/>
+            </svg>
+            <span class="seg-lbl">Grok</span>
           </button>
         </div>
 
