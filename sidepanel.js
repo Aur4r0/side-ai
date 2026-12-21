@@ -2,15 +2,17 @@ const PROVIDER_DEFS = [
   { name: "gemini", conversationPath: /^\/(app|gem)\/[\w-]+(?:\/[\w-]+)*\/?$/ },
   { name: "chatgpt", conversationPath: /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ },
   { name: "claude", conversationPath: /^\/chat\/[\w-]+\/?$/ },
-  { name: "grok", conversationPath: /^\/c\/[\w-]+\/?$/ },
+  { name: "grok", external: true },
 ];
 const PROVIDER_ORDER = PROVIDER_DEFS.map(def => def.name);
-const PROVIDERS = Object.fromEntries(PROVIDER_DEFS.map(({ name, conversationPath }) => {
+const EMBEDDED_PROVIDER_ORDER = PROVIDER_DEFS.filter(def => !def.external).map(def => def.name);
+const PROVIDERS = Object.fromEntries(PROVIDER_DEFS.map(({ name, conversationPath, external = false }) => {
   const frame = document.getElementById(`frame-${name}`);
   return [name, {
     name, frame, label: frame.title, homeUrl: frame.dataset.src,
     origin: new URL(frame.dataset.src).origin,
     conversationPath,
+    external,
     tab: document.getElementById(`tab-${name}`),
   }];
 }));
@@ -34,7 +36,7 @@ let toastTimer;
 let activation = 0;
 
 function conversationUrl(cfg, value) {
-  if (typeof value !== "string" || !value.startsWith(`${cfg.origin}/`)) return null;
+  if (cfg.external || typeof value !== "string" || !value.startsWith(`${cfg.origin}/`)) return null;
   const path = new URL(value).pathname;
   return cfg.conversationPath.test(path) ? cfg.origin + path : null;
 }
@@ -69,7 +71,7 @@ function reveal(cfg) {
 }
 
 window.addEventListener("message", ({ origin, source, data }) => {
-  const cfg = Object.values(PROVIDERS).find(p => p.origin === origin && p.frame.contentWindow === source);
+  const cfg = Object.values(PROVIDERS).find(p => !p.external && p.origin === origin && p.frame.contentWindow === source);
   if (!cfg) return;
   if (data?.type === "SIDE_AI_READY") {
     cfg.ready = true;
@@ -154,11 +156,12 @@ async function setActiveProvider(name, persist = true, fresh = false) {
   const epoch = ++activation;
   let tab;
   let state = {};
-  if (!name || fresh || !PROVIDERS[name]?.frame.hasAttribute("src")) {
+  const target = PROVIDERS[name];
+  if (!name || (!target?.external && (fresh || !target?.frame.hasAttribute("src")))) {
     if (location.protocol !== "chrome-extension:") return;
     [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab) {
-      const keys = ["active", ...PROVIDER_ORDER].map(key => `${tab.id}:${key}`);
+      const keys = ["active", ...EMBEDDED_PROVIDER_ORDER].map(key => `${tab.id}:${key}`);
       state = await chrome.storage.session.get(keys);
     }
     if (epoch !== activation) return;
@@ -174,7 +177,7 @@ async function setActiveProvider(name, persist = true, fresh = false) {
     cfg.tab.setAttribute("aria-selected", String(selected));
     cfg.tab.tabIndex = selected ? 0 : -1;
     cfg.frame.classList.toggle("is-active", selected);
-    if (selected && (fresh || !cfg.frame.hasAttribute("src"))) {
+    if (selected && !cfg.external && (fresh || !cfg.frame.hasAttribute("src"))) {
       const key = `${tab?.id}:${cfg.name}`;
       if (fresh && tab) chrome.storage.session.remove(key);
       startChat(cfg, tab, fresh ? null : conversationUrl(cfg, state[key]));
@@ -788,7 +791,46 @@ async function selectionText(tab) {
   return formatSelectionMarkdown(data);
 }
 
+async function copyExternalAction(cfg, button) {
+  cfg.busy = button;
+  render();
+  try {
+    const tab = await getActiveTab();
+    if (button === btnSelection) {
+      const text = await selectionText(tab);
+      await checkTab(tab);
+      await navigator.clipboard.writeText(text);
+      if (activeProvider === cfg.name) showToast(`Selection copied — paste into ${cfg.label}`);
+    } else if (button === btnPage) {
+      const [{ result }] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: extractPageMarkdown,
+      });
+      if (!result) throw new Error("No readable text — try Shot");
+      await checkTab(tab);
+      await navigator.clipboard.writeText(result);
+      if (activeProvider === cfg.name) showToast(`Page Markdown copied — paste into ${cfg.label}`);
+    } else {
+      const makeFile = button === btnFullScreenshot ? fullScreenshotFile : screenshotFile;
+      const file = await makeFile(tab);
+      await checkTab(tab);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
+      const label = button === btnFullScreenshot ? "Full screenshot" : "Screenshot";
+      if (activeProvider === cfg.name) showToast(`${label} copied — paste into ${cfg.label}`);
+    }
+  } catch (error) {
+    if (activeProvider === cfg.name) showToast(error.message, true);
+  } finally {
+    cfg.busy = false;
+    render();
+  }
+}
+
 async function runAction(cfg, button, initialTab) {
+  if (cfg.external) {
+    if (button) await copyExternalAction(cfg, button);
+    return;
+  }
   const { frame } = cfg;
   const automatic = !button;
   const current = () => cfg.frame === frame && activeProvider === cfg.name;
@@ -853,15 +895,24 @@ document.querySelector(".switcher").addEventListener("keydown", event => {
 for (const button of [btnPage, btnSelection, btnScreenshot, btnFullScreenshot]) {
   button.addEventListener("click", () => runAction(PROVIDERS[activeProvider], button));
 }
-btnNew.addEventListener("click", () => setActiveProvider(activeProvider, false, true));
+btnNew.addEventListener("click", () => {
+  const cfg = PROVIDERS[activeProvider];
+  if (cfg.external) chrome.tabs.create({ url: cfg.homeUrl });
+  else setActiveProvider(activeProvider, false, true);
+});
+document.getElementById("btn-open-grok")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: PROVIDERS.grok.homeUrl });
+});
 btnOpen.addEventListener("click", async () => {
   const cfg = PROVIDERS[activeProvider];
   let url = cfg.homeUrl;
-  try {
-    const result = await send(cfg, { action: "get-url" }, 1500);
-    const candidate = new URL(result.url);
-    if (candidate.origin === cfg.origin && !candidate.username && !candidate.password) url = candidate.href;
-  } catch {}
+  if (!cfg.external) {
+    try {
+      const result = await send(cfg, { action: "get-url" }, 1500);
+      const candidate = new URL(result.url);
+      if (candidate.origin === cfg.origin && !candidate.username && !candidate.password) url = candidate.href;
+    } catch {}
+  }
   await chrome.tabs.create({ url });
 });
 

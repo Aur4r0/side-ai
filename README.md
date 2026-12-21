@@ -9,7 +9,7 @@ Gemini, ChatGPT, Claude, and Grok in a single Chromium side panel—using your o
 ## Features
 
 - **42px bottom dock**: Compact toolbar that stays out of the way and adapts to narrow panel widths, with automatic light and dark themes.
-- **`Gemini | ChatGPT | Claude | Grok` switcher**: Switch between [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and [grok.com](https://grok.com) without leaving your current tab (supports `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard cycling).
+- **`Gemini | ChatGPT | Claude | Grok` switcher**: Switch between embedded [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), and [claude.ai](https://claude.ai) sessions without leaving your current tab, plus a **Grok** tab that opens [grok.com](https://grok.com) in a normal tab with clipboard-backed manual context actions (supports `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard cycling).
 - **Auto-attach on fresh chats**: Opening a new chat automatically attaches the active webpage as Markdown and a visible-tab PNG screenshot to the composer.
 - **Manual context actions**:
   - **Page** — Extract the active page's full content as a `.md` file and attach it.
@@ -46,12 +46,12 @@ If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookm
 ## Privacy & Security
 
 - **Zero telemetry and zero third-party servers**: Side AI has no analytics, no tracking, and no intermediary backend. Everything runs locally in your browser.
-- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini, ChatGPT, Claude, or Grok web session. No message is sent automatically—files are attached to the composer before you press Send.
-- **Extension-scoped framing rules**: To embed providers inside the side panel, `background.js` installs four dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
+- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini, ChatGPT, or Claude web session (for Grok, manual actions copy the Markdown or PNG to your clipboard so you can paste into a normal Grok tab). No message is sent automatically—files are attached to the composer before you press Send.
+- **Extension-scoped framing rules**: To embed Gemini, ChatGPT, and Claude inside the side panel, `background.js` installs three dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
   - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
   - `chatgpt.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
   - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
-  - `grok.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
+  - `grok.com`: **not embedded** (Grok's real-time WebSocket connection fails inside cross-site extension iframes), so no framing rule is installed for Grok.
   Normal tabs, login domains, and other websites are unaffected.
 - **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini`, `chatgpt`, `claude`, or `grok`) is saved in `localStorage`.
 

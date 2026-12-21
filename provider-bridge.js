@@ -32,15 +32,6 @@
       chipSelector: '[data-testid="file-thumbnail"], [data-cds-attachment]',
       isHome: pathname => /^\/(new)?\/?$/.test(pathname),
     },
-    "grok.com": {
-      editorSelector: '[data-query-bar-editor][contenteditable="true"], [data-testid="chat-input"] [contenteditable="true"], .ProseMirror[contenteditable="true"][role="textbox"]',
-      containerSelector: "form[data-composer], form",
-      fileInputScope: "document",
-      pickFileInput: inputs => inputs.find(input => input.multiple && !input.accept) || inputs[0],
-      pickImageInput: (_inputs, picker) => picker,
-      chipSelector: '[data-testid="attachment-chips"] [data-attachment]:not([data-state="failed"]), [data-attachment]:not([data-state="failed"])',
-      isHome: pathname => pathname === "/",
-    },
   };
 
   const config = PROVIDER_CONFIGS[location.hostname];

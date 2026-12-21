@@ -108,6 +108,54 @@
       z-index: 2;
     }
 
+    .provider-fallback {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 24px 20px;
+      text-align: center;
+      color: var(--fg-secondary);
+    }
+
+    .provider-fallback h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--fg-primary);
+    }
+
+    .provider-fallback p {
+      margin: 0;
+      max-width: 280px;
+      line-height: 1.5;
+    }
+
+    .fallback-btn {
+      appearance: none;
+      border: 1px solid var(--border-hairline);
+      background: var(--surface-segment-active);
+      color: var(--fg-primary);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: var(--shadow-pill);
+      transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out);
+    }
+
+    .fallback-btn:hover {
+      background: var(--surface-btn-hover);
+    }
+
+    .fallback-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
     .skeleton {
       position: absolute;
       inset: 0;
@@ -418,14 +466,18 @@
         allow="clipboard-read; clipboard-write; microphone"
       ></iframe>
 
-      <iframe
+      <section
         id="frame-grok"
-        class="provider-frame"
+        class="provider-frame provider-fallback"
         data-provider="grok"
         data-src="https://grok.com/"
         title="Grok"
-        allow="clipboard-read; clipboard-write; microphone"
-      ></iframe>
+        aria-label="Grok"
+      >
+        <h2>Grok opens in a normal tab</h2>
+        <p>Grok's real-time WebSocket connection is blocked inside extension iframes. Open Grok in a normal tab, then use <strong>Page</strong>, <strong>Select</strong>, <strong>Shot</strong>, or <strong>Full</strong> below to copy context to your clipboard and paste it in.</p>
+        <button id="btn-open-grok" type="button" class="fallback-btn">Open Grok in tab</button>
+      </section>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
