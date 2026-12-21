@@ -3,32 +3,49 @@
   if (self === top || location.ancestorOrigins[0] !== panel || globalThis.sideAIBridge) return;
   globalThis.sideAIBridge = true;
 
-  const isChatGPT = location.hostname === "chatgpt.com";
+  // Centralized per-provider DOM selectors and home-route checks.
+  const PROVIDER_CONFIGS = {
+    "gemini.google.com": {
+      editorSelector: 'rich-textarea [contenteditable="true"], .ql-editor[contenteditable="true"]',
+      containerSelector: "input-container",
+      fileInputScope: "container",
+      pickFileInput: inputs => inputs.find(input => input.accept.includes(".md")),
+      pickImageInput: (inputs, picker) => inputs.find(input => input.accept.includes("image/")) || picker,
+      chipSelector: "uploader-file-preview, .file-preview-chip",
+      isHome: pathname => /^\/app\/?$/.test(pathname),
+    },
+    "chatgpt.com": {
+      editorSelector: '.ProseMirror[contenteditable="true"], #prompt-textarea[contenteditable="true"], textarea#prompt-textarea',
+      containerSelector: "form",
+      fileInputScope: "container",
+      pickFileInput: inputs => inputs.find(input => input.multiple && !input.accept),
+      pickImageInput: (_inputs, picker) => picker,
+      chipSelector: '[class~="group/composer-attachment"], [data-testid="file-thumbnail"]',
+      isHome: pathname => pathname === "/",
+    },
+  };
+
+  const config = PROVIDER_CONFIGS[location.hostname];
+  if (!config) return;
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const notify = data => parent.postMessage(data, panel);
 
-  // Re-query on every operation: both SPAs replace the composer on navigation.
+  // Re-query on every operation: SPAs replace the composer on navigation.
   function composer() {
-    const selector = isChatGPT
-      ? '.ProseMirror[contenteditable="true"], #prompt-textarea[contenteditable="true"], textarea#prompt-textarea'
-      : 'rich-textarea [contenteditable="true"], .ql-editor[contenteditable="true"]';
-    const container = isChatGPT ? "form" : "input-container";
-    const editor = [...document.querySelectorAll(selector)].find(el => el.closest(container) && el.getClientRects().length);
+    const editor = [...document.querySelectorAll(config.editorSelector)]
+      .find(el => el.closest(config.containerSelector) && el.getClientRects().length);
     if (!editor) return null;
-    const root = editor.closest(container);
-    const inputs = [...root.querySelectorAll('input[type="file"]:not(:disabled)')];
-    const picker = isChatGPT
-      ? inputs.find(input => input.multiple && !input.accept)
-      : inputs.find(input => input.accept.includes(".md"));
-    const image = isChatGPT ? picker : inputs.find(input => input.accept.includes("image/")) || picker;
-    const chips = root.querySelectorAll(isChatGPT
-      ? '[class~="group/composer-attachment"], [data-testid="file-thumbnail"]'
-      : 'uploader-file-preview, .file-preview-chip').length;
+    const root = editor.closest(config.containerSelector);
+    const inputRoot = config.fileInputScope === "document" ? document : root;
+    const inputs = [...inputRoot.querySelectorAll('input[type="file"]:not(:disabled)')];
+    const picker = config.pickFileInput(inputs) || null;
+    const image = config.pickImageInput(inputs, picker) || null;
+    const chips = root.querySelectorAll(config.chipSelector).length;
     return { editor, picker, image, chips };
   }
 
   function isHome() {
-    return isChatGPT ? location.pathname === "/" : /^\/app\/?$/.test(location.pathname);
+    return config.isHome(location.pathname);
   }
 
   async function insertText(editor, text) {

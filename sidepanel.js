@@ -1,8 +1,14 @@
-const PROVIDERS = Object.fromEntries(["gemini", "chatgpt"].map(name => {
+const PROVIDER_DEFS = [
+  { name: "gemini", conversationPath: /^\/(app|gem)\/[\w-]+(?:\/[\w-]+)*\/?$/ },
+  { name: "chatgpt", conversationPath: /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ },
+];
+const PROVIDER_ORDER = PROVIDER_DEFS.map(def => def.name);
+const PROVIDERS = Object.fromEntries(PROVIDER_DEFS.map(({ name, conversationPath }) => {
   const frame = document.getElementById(`frame-${name}`);
   return [name, {
     name, frame, label: frame.title, homeUrl: frame.dataset.src,
     origin: new URL(frame.dataset.src).origin,
+    conversationPath,
     tab: document.getElementById(`tab-${name}`),
   }];
 }));
@@ -28,10 +34,7 @@ let activation = 0;
 function conversationUrl(cfg, value) {
   if (typeof value !== "string" || !value.startsWith(`${cfg.origin}/`)) return null;
   const path = new URL(value).pathname;
-  const conversation = cfg.name === "gemini"
-    ? /^\/(app|gem)\/[\w-]+(?:\/[\w-]+)*\/?$/
-    : /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/;
-  return conversation.test(path) ? cfg.origin + path : null;
+  return cfg.conversationPath.test(path) ? cfg.origin + path : null;
 }
 
 function showToast(message, error = false) {
@@ -73,7 +76,7 @@ window.addEventListener("message", ({ origin, source, data }) => {
     const key = `${cfg.owner}:${cfg.name}`;
     const url = conversationUrl(cfg, data.url);
     if (url) chrome.storage.session.set({ [key]: url });
-    else if (data.url === cfg.homeUrl || data.url === `${cfg.homeUrl}/`) chrome.storage.session.remove(key);
+    else if (data.url === cfg.homeUrl || data.url === `${cfg.homeUrl}/` || data.url === `${cfg.origin}/`) chrome.storage.session.remove(key);
   } else if (data?.type === "SIDE_AI_LEAVING") {
     cfg.ready = false;
     cancelPending(cfg.frame);
@@ -153,7 +156,7 @@ async function setActiveProvider(name, persist = true, fresh = false) {
     if (location.protocol !== "chrome-extension:") return;
     [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab) {
-      const keys = ["active", "gemini", "chatgpt"].map(key => `${tab.id}:${key}`);
+      const keys = ["active", ...PROVIDER_ORDER].map(key => `${tab.id}:${key}`);
       state = await chrome.storage.session.get(keys);
     }
     if (epoch !== activation) return;
@@ -162,7 +165,7 @@ async function setActiveProvider(name, persist = true, fresh = false) {
     name = state[`${tab?.id}:active`];
     try { name ||= localStorage.getItem(STORAGE_KEY); } catch {}
   }
-  activeProvider = Object.hasOwn(PROVIDERS, name) ? name : "gemini";
+  activeProvider = Object.hasOwn(PROVIDERS, name) ? name : PROVIDER_ORDER[0];
   toastEl.classList.remove("is-visible");
   for (const cfg of Object.values(PROVIDERS)) {
     const selected = cfg.name === activeProvider;
@@ -836,8 +839,12 @@ for (const cfg of Object.values(PROVIDERS)) {
 document.querySelector(".switcher").addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
-  const next = event.key === "Home" ? "gemini" : event.key === "End" ? "chatgpt" :
-    activeProvider === "gemini" ? "chatgpt" : "gemini";
+  const idx = PROVIDER_ORDER.indexOf(activeProvider);
+  let next;
+  if (event.key === "Home") next = PROVIDER_ORDER[0];
+  else if (event.key === "End") next = PROVIDER_ORDER[PROVIDER_ORDER.length - 1];
+  else if (event.key === "ArrowRight") next = PROVIDER_ORDER[(idx + 1) % PROVIDER_ORDER.length];
+  else next = PROVIDER_ORDER[(idx - 1 + PROVIDER_ORDER.length) % PROVIDER_ORDER.length];
   setActiveProvider(next);
   PROVIDERS[next].tab.focus();
 });
