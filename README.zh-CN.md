@@ -17,13 +17,12 @@
 
 看长文、读文档、查报错时，总要在当前网页和好几个 AI 标签页之间来回切、手动复制粘贴、再截图上传？
 
-Side AI 直接把 **Gemini**、**ChatGPT**、**Claude**、**DeepSeek** 钉在当前网页旁边——新开对话的瞬间就自动把当前网页整理成 Markdown + 截图挂到输入框里，等你打字提问，绝不替你偷偷发送。
+Side AI 直接把 **Gemini**、**ChatGPT**、**Claude**、**DeepSeek** 钉在当前网页旁边——切换 AI 或新建对话秒开纯净页面，需要引用当前网页时再一键把 Markdown、划选文本、可见截图或整页长图挂进输入框，绝不替你偷偷抓取或发送。
 
 ## 核心亮点
 
 - **四大 AI，一键丝滑切换**：在 [Gemini](https://gemini.google.com)、[ChatGPT](https://chatgpt.com)、[Claude](https://claude.ai)、[DeepSeek](https://chat.deepseek.com) 之间秒切，不用离开正在浏览的网页；支持方向键（`←` / `→` / `Home` / `End`）循环切换。
-- **新对话自动带上下文**：首次打开或点击 **`+`** 新建对话时，自动提取当前网页的 Markdown 文本和可见区 PNG 截图并挂进输入框——只附带、不自动发送。
-- **四个一键上下文工具**：
+- **按需抓取上下文，零打扰**：切换 AI 或点击 **`+`** 只开干净对话，不自动抓网页也不乱传文件；需要时点击底部四个一键工具即可：
   - **Page（整页文本）** — 提取当前网页全部可见文字（支持 Shadow DOM 与同源 iframe），打包成 `.md` 文件挂进输入框。
   - **Select（划选文本）** — 把你在网页里高亮选中的片段（自动跳过密码框）用 Markdown 代码块包好直接插入输入框。
   - **Shot（当前屏截图）** — 截取当前可见视口 `.png` 并挂进输入框。
@@ -39,7 +38,7 @@ Side AI 直接把 **Gemini**、**ChatGPT**、**Claude**、**DeepSeek** 钉在当
 Side AI 是纯原生 HTML/CSS/JS，零构建、零 npm 依赖：
 
 1. **获取扩展文件**：
-   - **直接下载 Release（推荐）：** 前往 [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) 下载 `side-ai-v1.4.0.zip` 并解压。
+   - **直接下载 Release（推荐）：** 前往 [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) 下载 `side-ai-v1.4.1.zip` 并解压。
    - **或者克隆源码：**
      ```sh
      git clone https://github.com/Aur4r0/side-ai.git
@@ -58,7 +57,7 @@ Side AI 是纯原生 HTML/CSS/JS，零构建、零 npm 依赖：
 ## 隐私与安全
 
 - **零遥测、零第三方后端**：全部逻辑运行在本地浏览器里，没有任何统计、埋点或中转服务。
-- **绝不自动替你发送**：提取的网页文本、划选内容与截图只会挂到你自己已登录的 AI 输入框里，按不按发送完全由你决定。
+- **绝不自动抓取或发送**：只有当你主动点击 **Page / Select / Shot / Full** 时，扩展才会提取当前网页内容并挂到你自己已登录的 AI 输入框里，按不按发送完全由你决定。
 - **最小权限的扩展级嵌入规则**：为了让四个 AI 能在侧边栏内嵌，`background.js` 仅对 `resourceTypes: ["sub_frame"]` 安装了四条动态 `declarativeNetRequest` 规则：
   - `gemini.google.com`：仅移除 `X-Frame-Options`（`initiatorDomains: [chrome.runtime.id]`，保留原 CSP）。
   - `chatgpt.com`：移除 `X-Frame-Options`，并将 `Content-Security-Policy` 替换为 `frame-ancestors chrome-extension://<本扩展ID>`（`initiatorDomains: [chrome.runtime.id]`）。

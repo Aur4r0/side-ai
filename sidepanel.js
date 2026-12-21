@@ -218,7 +218,6 @@ function startChat(cfg, tab, resumeUrl) {
   previous.replaceWith(frame);
   hibernateIdleFrames();
   render();
-  if (tab && !resumeUrl) runAction(cfg, null, tab);
 }
 
 // Bind each frame to its opening tab. Glancing at a different tab does not
@@ -262,17 +261,15 @@ async function setActiveProvider(name, persist = true, fresh = false) {
   }
 }
 
-async function runAction(cfg, button, initialTab) {
+async function runAction(cfg, button) {
   const { frame } = cfg;
-  const automatic = !button;
   const current = () => cfg.frame === frame && activeProvider === cfg.name;
-  cfg.busy = button || true;
+  cfg.busy = button;
   render();
   try {
     const tab = await getActiveTab();
-    if (initialTab && (initialTab.id !== tab.id || initialTab.url !== tab.url)) return;
-    const state = await waitForComposer(cfg, frame, button !== btnSelection);
-    if (!current() || (automatic && !state.home)) return;
+    await waitForComposer(cfg, frame, button !== btnSelection);
+    if (!current()) return;
     if (button === btnSelection) {
       const text = await selectionText(tab);
       await checkTab(tab);
@@ -281,28 +278,22 @@ async function runAction(cfg, button, initialTab) {
       if (current()) showToast("Selection inserted");
       return;
     }
-    const attached = [];
-    for (const [control, makeFile, label, auto] of [
-      [btnPage, pageFile, "page", true],
-      [btnScreenshot, screenshotFile, "screenshot", true],
-      [btnFullScreenshot, t => fullScreenshotFile(t, showToast), "full screenshot", false],
-    ]) {
-      if (automatic ? !auto : button !== control) continue;
-      try {
-        if (!current()) return;
-        await checkTab(tab);
-        const file = await makeFile(tab);
-        await checkTab(tab);
-        if (!current() || !cfg.ready) return;
-        await send(cfg, { action: "attach-file", file, automatic });
-        attached.push(label);
-      } catch (error) {
-        if (!automatic) throw error;
-      }
-    }
-    if (current() && attached.length) showToast(`Attached ${attached.join(" + ")}`);
+    const actions = [
+      [btnPage, pageFile, "page"],
+      [btnScreenshot, screenshotFile, "screenshot"],
+      [btnFullScreenshot, t => fullScreenshotFile(t, showToast), "full screenshot"],
+    ];
+    const match = actions.find(([control]) => control === button);
+    if (!match) return;
+    const [, makeFile, label] = match;
+    await checkTab(tab);
+    const file = await makeFile(tab);
+    await checkTab(tab);
+    if (!current() || !cfg.ready) return;
+    await send(cfg, { action: "attach-file", file, automatic: false });
+    if (current()) showToast(`Attached ${label}`);
   } catch (error) {
-    if (!automatic && current()) showToast(error.message, true);
+    if (current()) showToast(error.message, true);
   } finally {
     if (cfg.frame === frame) cfg.busy = false;
     render();

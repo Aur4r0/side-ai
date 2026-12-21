@@ -17,13 +17,12 @@
 
 Tired of alt-tabbing between a doc you're reading and four different AI tabs, copy-pasting walls of text, and taking manual screenshots?
 
-Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to the page you're browsing—and hands them the active webpage (Markdown + screenshot) the instant you start a fresh chat, without ever pressing Send behind your back.
+Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to the page you're browsing—giving you clean, instant chats and one-click tools to attach the active webpage (Markdown, selection, screenshot, or full-page capture) whenever you want, without ever pressing Send behind your back.
 
 ## Highlights
 
 - **4 AI Providers, 1 Sleek Dock**: Instantly switch between [Gemini](https://gemini.google.com), [ChatGPT](https://chatgpt.com), [Claude](https://claude.ai), and [DeepSeek](https://chat.deepseek.com) without leaving your current tab. Supports `ArrowLeft` / `ArrowRight` / `Home` / `End` keyboard cycling.
-- **Auto-Attach on Fresh Chats**: Open a new chat (or click **`+`**) and Side AI automatically extracts the active webpage as clean Markdown + a visible-tab PNG screenshot and attaches both to the composer—ready for your prompt, never sent automatically.
-- **One-Click Manual Context Actions**:
+- **On-Demand Context Actions (No Unwanted Uploads)**: Switching AIs or clicking **`+`** opens a clean chat immediately—nothing is captured or uploaded until you click one of the dock tools:
   - **Page** — Extracts the active page's visible content (including Shadow DOM & same-origin iframes) as a `.md` attachment.
   - **Select** — Grabs your highlighted text (excluding password fields) and inserts it wrapped in a Markdown code fence.
   - **Shot** — Captures the visible viewport as a `.png` attachment.
@@ -39,7 +38,7 @@ Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to
 Side AI is 100% vanilla HTML/CSS/JS—no bundler, no `npm install`, no build step.
 
 1. **Get the extension**:
-   - **Download a release (recommended):** Grab `side-ai-v1.4.0.zip` from [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) and unzip it.
+   - **Download a release (recommended):** Grab `side-ai-v1.4.1.zip` from [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) and unzip it.
    - **Or clone from source:**
      ```sh
      git clone https://github.com/Aur4r0/side-ai.git
@@ -58,7 +57,7 @@ Side AI is 100% vanilla HTML/CSS/JS—no bundler, no `npm install`, no build ste
 ## Privacy & Security
 
 - **Zero telemetry, zero servers**: Everything runs 100% locally in your browser. No analytics, no tracking, no third-party proxy.
-- **You stay in control of what's sent**: Side AI only attaches extracted page Markdown/selection/screenshots to your own logged-in AI composer. Nothing is ever submitted automatically.
+- **You stay in control of what's sent**: Side AI only extracts and attaches page Markdown/selection/screenshots when you explicitly click **Page**, **Select**, **Shot**, or **Full**. Nothing is ever captured or submitted automatically.
 - **Minimal, extension-scoped framing rules**: To embed the four providers inside the side panel, `background.js` installs dynamic `declarativeNetRequest` rules scoped strictly to `resourceTypes: ["sub_frame"]`:
   - `gemini.google.com`: removes `X-Frame-Options` (`initiatorDomains: [chrome.runtime.id]`; preserves Gemini's CSP).
   - `chatgpt.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>` (`initiatorDomains: [chrome.runtime.id]`).
