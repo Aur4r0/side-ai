@@ -15,6 +15,7 @@ const PROVIDERS = Object.fromEntries(PROVIDER_DEFS.map(({ name, conversationPath
   }];
 }));
 const STORAGE_KEY = "side_ai_active_provider";
+const stageEl = document.querySelector(".stage");
 const skeletonEl = document.getElementById("skeleton");
 const toastEl = document.getElementById("toast");
 const btnPage = document.getElementById("btn-page");
@@ -864,5 +865,24 @@ btnOpen.addEventListener("click", async () => {
   } catch {}
   await chrome.tabs.create({ url });
 });
+
+const FRAME_TARGET_WIDTH = 520;
+const FRAME_MIN_SCALE = 0.78;
+let scaleRaf = 0;
+
+function syncFrameScale() {
+  scaleRaf = 0;
+  const width = stageEl?.clientWidth || 0;
+  if (!width) return;
+  const scale = width >= FRAME_TARGET_WIDTH ? 1 : Math.max(FRAME_MIN_SCALE, Math.min(1, width / FRAME_TARGET_WIDTH));
+  stageEl.style.setProperty("--frame-scale", scale === 1 ? "1" : scale.toFixed(3));
+}
+
+if (stageEl && typeof ResizeObserver === "function") {
+  new ResizeObserver(() => {
+    if (!scaleRaf) scaleRaf = requestAnimationFrame(syncFrameScale);
+  }).observe(stageEl);
+  syncFrameScale();
+}
 
 setActiveProvider(null, false);

@@ -85,14 +85,19 @@
       flex: 1;
       min-height: 0;
       width: 100%;
+      overflow: hidden;
       background: var(--surface-page);
+      --frame-scale: 1;
     }
 
     .provider-frame {
       position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
+      top: 0;
+      left: 0;
+      width: calc(100% / var(--frame-scale, 1));
+      height: calc(100% / var(--frame-scale, 1));
+      transform: scale(var(--frame-scale, 1));
+      transform-origin: 0 0;
       border: 0;
       background: var(--surface-page);
       visibility: hidden;
@@ -219,6 +224,7 @@
       font-size: 11.5px;
       font-weight: 500;
       letter-spacing: -0.01em;
+      white-space: nowrap;
       cursor: pointer;
       transition: background 150ms var(--ease-out), color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
     }
@@ -306,7 +312,7 @@
     }
 
     /* Responsive structural collapse when side panel is narrow */
-    @media (max-width: 620px) {
+    @media (max-width: 660px) {
       .act-btn .lbl {
         display: none;
       }
@@ -316,15 +322,16 @@
       }
     }
 
-    @media (max-width: 499px) {
+    @media (max-width: 545px) {
       .dock {
-        padding-inline: 4px;
+        padding-inline: 6px;
+        gap: 4px;
       }
-      .dock, .dock-left {
-        gap: 3px;
+      .dock-left {
+        gap: 4px;
       }
       .seg-btn {
-        gap: 3px;
+        gap: 4px;
         padding-inline: 6px;
       }
       .seg-btn[aria-selected="false"] .seg-lbl {
@@ -333,11 +340,36 @@
     }
 
     @media (max-width: 375px) {
+      .dock {
+        padding-inline: 4px;
+        gap: 3px;
+      }
+      .dock-left {
+        gap: 3px;
+      }
       .seg-btn .seg-lbl {
         display: none;
       }
       .seg-btn {
         padding: 0 6px;
+      }
+      .act-btn,
+      .act-btn.icon-only {
+        width: 26px;
+      }
+    }
+
+    @media (max-width: 315px) {
+      .dock {
+        height: auto;
+        min-height: var(--dock-h);
+        flex-wrap: wrap;
+        padding: 4px 6px;
+        row-gap: 4px;
+      }
+      .dock-left {
+        flex: 1 1 auto;
+        justify-content: space-between;
       }
     }
 
