@@ -32,6 +32,15 @@
       chipSelector: '[data-testid="file-thumbnail"], [data-cds-attachment]',
       isHome: pathname => /^\/(new)?\/?$/.test(pathname),
     },
+    "chat.deepseek.com": {
+      editorSelector: 'textarea.ds-scroll-area, textarea[name="search"], textarea',
+      containerSelector: "#root",
+      fileInputScope: "container",
+      pickFileInput: inputs => inputs.find(input => input.multiple) || inputs[0],
+      pickImageInput: (_inputs, picker) => picker,
+      chipSelector: '.ds-animated-size-item > div[tabindex="0"]',
+      isHome: pathname => pathname === "/",
+    },
   };
 
   const config = PROVIDER_CONFIGS[location.hostname];

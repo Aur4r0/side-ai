@@ -306,7 +306,7 @@
     }
 
     /* Responsive structural collapse when side panel is narrow */
-    @media (max-width: 520px) {
+    @media (max-width: 620px) {
       .act-btn .lbl {
         display: none;
       }
@@ -316,7 +316,7 @@
       }
     }
 
-    @media (max-width: 390px) {
+    @media (max-width: 499px) {
       .dock {
         padding-inline: 4px;
       }
@@ -332,12 +332,12 @@
       }
     }
 
-    @media (max-width: 335px) {
+    @media (max-width: 375px) {
       .seg-btn .seg-lbl {
         display: none;
       }
       .seg-btn {
-        padding: 0 7px;
+        padding: 0 6px;
       }
     }
 
@@ -417,6 +417,15 @@
         title="Claude"
         allow="clipboard-read; clipboard-write; microphone"
       ></iframe>
+
+      <iframe
+        id="frame-deepseek"
+        class="provider-frame"
+        data-provider="deepseek"
+        data-src="https://chat.deepseek.com/"
+        title="DeepSeek"
+        allow="clipboard-read; clipboard-write; microphone"
+      ></iframe>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -476,6 +485,23 @@
               <line x1="18.4" y1="5.6" x2="5.6" y2="18.4"/>
             </svg>
             <span class="seg-lbl">Claude</span>
+          </button>
+          <button
+            id="tab-deepseek"
+            class="seg-btn"
+            role="tab"
+            aria-selected="false"
+            aria-label="DeepSeek"
+            aria-controls="frame-deepseek"
+            data-provider="deepseek"
+            title="Switch to DeepSeek"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.5 14.5c2-4.5 5.5-7 10-7 3.8 0 6.5 2 7 5-.2 3.5-3.2 6-7.5 6-3.2 0-5.8-1.4-7-3.5"/>
+              <path d="M3.5 14.5c-.5-2-.2-3.8 1-5 1.2 1.2 1.5 2.5 1.5 4"/>
+              <circle cx="15.5" cy="11.5" r="1" fill="currentColor" stroke="none"/>
+            </svg>
+            <span class="seg-lbl">DeepSeek</span>
           </button>
         </div>
 

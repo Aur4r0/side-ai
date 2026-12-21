@@ -1,6 +1,6 @@
 # Side AI
 
-Gemini, ChatGPT, and Claude in a single Chromium side panel—using your own web sessions, with zero API keys and zero third-party backend.
+Gemini, ChatGPT, Claude, and DeepSeek in a single Chromium side panel—using your own web sessions, with zero API keys and zero third-party backend.
 
 ![Side AI side-by-side preview](docs/screenshot.png)
 
@@ -9,7 +9,7 @@ Gemini, ChatGPT, and Claude in a single Chromium side panel—using your own web
 ## Features
 
 - **42px bottom dock**: Compact toolbar that stays out of the way and adapts to narrow panel widths, with automatic light and dark themes.
-- **`Gemini | ChatGPT | Claude` switcher**: Switch between [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), and [claude.ai](https://claude.ai) without leaving your current tab (supports `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard cycling).
+- **`Gemini | ChatGPT | Claude | DeepSeek` switcher**: Switch between [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and [chat.deepseek.com](https://chat.deepseek.com) without leaving your current tab (supports `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard cycling).
 - **Auto-attach on fresh chats**: Opening a new chat automatically attaches the active webpage as Markdown and a visible-tab PNG screenshot to the composer.
 - **Manual context actions**:
   - **Page** — Extract the active page's full content as a `.md` file and attach it.
@@ -35,7 +35,7 @@ Side AI is a zero-build Manifest V3 extension.
    - Edge: `edge://extensions`
 3. Enable **Developer mode** (top right).
 4. Click **Load unpacked** and select the `side-ai` folder.
-5. Sign in to [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), and/or [claude.ai](https://claude.ai) in a normal browser tab if you are not already signed in.
+5. Sign in to [gemini.google.com](https://gemini.google.com), [chatgpt.com](https://chatgpt.com), [claude.ai](https://claude.ai), and/or [chat.deepseek.com](https://chat.deepseek.com) in a normal browser tab if you are not already signed in.
 
 ### Keyboard Shortcut
 
@@ -46,13 +46,14 @@ If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookm
 ## Privacy & Security
 
 - **Zero telemetry and zero third-party servers**: Side AI has no analytics, no tracking, and no intermediary backend. Everything runs locally in your browser.
-- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini, ChatGPT, or Claude web session. No message is sent automatically—files are attached to the composer before you press Send.
-- **Extension-scoped framing rules**: To embed Gemini, ChatGPT, and Claude inside the side panel, `background.js` installs three dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
+- **What gets sent, and where**: When you open a fresh chat (or click **Page**, **Select**, **Shot**, or **Full**), Side AI extracts the active tab's text/selection and/or screenshot and attaches it directly to your own logged-in Gemini, ChatGPT, Claude, or DeepSeek web session. No message is sent automatically—files are attached to the composer before you press Send.
+- **Extension-scoped framing rules**: To embed Gemini, ChatGPT, Claude, and DeepSeek inside the side panel, `background.js` installs four dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
   - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
   - `chatgpt.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
   - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
+  - `chat.deepseek.com`: replaces `Content-Security-Policy` (`frame-ancestors 'none'`) with `frame-ancestors chrome-extension://<this-extension-id>`.
   Normal tabs, login domains, and other websites are unaffected.
-- **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini`, `chatgpt`, or `claude`) is saved in `localStorage`.
+- **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini`, `chatgpt`, `claude`, or `deepseek`) is saved in `localStorage`.
 
 ## Browser Compatibility
 
