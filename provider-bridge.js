@@ -23,6 +23,15 @@
       chipSelector: '[class~="group/composer-attachment"], [data-testid="file-thumbnail"]',
       isHome: pathname => pathname === "/",
     },
+    "claude.ai": {
+      editorSelector: '[data-testid="chat-input"][contenteditable="true"], .ProseMirror[contenteditable="true"][role="textbox"]',
+      containerSelector: 'fieldset[data-cds="ChatComposer"], form',
+      fileInputScope: "document",
+      pickFileInput: inputs => inputs.find(input => input.multiple) || inputs[0],
+      pickImageInput: (_inputs, picker) => picker,
+      chipSelector: '[data-testid="file-thumbnail"], [data-cds-attachment]',
+      isHome: pathname => /^\/(new)?\/?$/.test(pathname),
+    },
   };
 
   const config = PROVIDER_CONFIGS[location.hostname];

@@ -405,6 +405,15 @@
         title="ChatGPT"
         allow="clipboard-read; clipboard-write; microphone"
       ></iframe>
+
+      <iframe
+        id="frame-claude"
+        class="provider-frame"
+        data-provider="claude"
+        data-src="https://claude.ai/new"
+        title="Claude"
+        allow="clipboard-read; clipboard-write; microphone"
+      ></iframe>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -446,6 +455,24 @@
               <use href="#knot" transform="rotate(300 12 12)"/>
             </svg>
             <span class="seg-lbl">ChatGPT</span>
+          </button>
+          <button
+            id="tab-claude"
+            class="seg-btn"
+            role="tab"
+            aria-selected="false"
+            aria-label="Claude"
+            aria-controls="frame-claude"
+            data-provider="claude"
+            title="Switch to Claude"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="3" x2="12" y2="21"/>
+              <line x1="3" y1="12" x2="21" y2="12"/>
+              <line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>
+              <line x1="18.4" y1="5.6" x2="5.6" y2="18.4"/>
+            </svg>
+            <span class="seg-lbl">Claude</span>
           </button>
         </div>
 

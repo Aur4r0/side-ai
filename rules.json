@@ -1,4 +1,5 @@
 [
   { "id": 1, "origin": "https://gemini.google.com", "headers": ["x-frame-options"] },
-  { "id": 2, "origin": "https://chatgpt.com", "headers": ["content-security-policy"] }
+  { "id": 2, "origin": "https://chatgpt.com", "headers": ["content-security-policy"] },
+  { "id": 3, "origin": "https://claude.ai", "headers": ["x-frame-options", "content-security-policy"] }
 ]

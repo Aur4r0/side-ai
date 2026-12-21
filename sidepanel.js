@@ -1,6 +1,7 @@
 const PROVIDER_DEFS = [
   { name: "gemini", conversationPath: /^\/(app|gem)\/[\w-]+(?:\/[\w-]+)*\/?$/ },
   { name: "chatgpt", conversationPath: /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ },
+  { name: "claude", conversationPath: /^\/chat\/[\w-]+\/?$/ },
 ];
 const PROVIDER_ORDER = PROVIDER_DEFS.map(def => def.name);
 const PROVIDERS = Object.fromEntries(PROVIDER_DEFS.map(({ name, conversationPath }) => {
