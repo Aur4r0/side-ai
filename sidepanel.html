@@ -434,6 +434,60 @@
       background: var(--surface-toast-err);
     }
 
+    /* Non-intrusive recovery bar when an iframe fails to initialize */
+    .recovery {
+      position: absolute;
+      left: 50%;
+      top: 12px;
+      transform: translate(-50%, -6px);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100% - 24px);
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--surface-dock);
+      color: var(--fg-primary);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-toast);
+      font-size: 11.5px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    .recovery.is-visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+
+    .recovery-msg {
+      color: var(--fg-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .recovery-btn {
+      appearance: none;
+      border: 1px solid var(--border-hairline);
+      background: var(--surface-segment-active);
+      color: var(--fg-primary);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .recovery-btn:hover {
+      background: var(--surface-btn-hover);
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -444,126 +498,25 @@
 </head>
 <body>
   <div class="app">
-    <main class="stage" aria-label="AI Workspace">
+    <main id="stage" class="stage" aria-label="AI Workspace">
       <div id="skeleton" class="skeleton" aria-hidden="true">
         <div class="sk-line" style="width: 46%;"></div>
         <div class="sk-line" style="width: 72%;"></div>
         <div class="sk-composer"></div>
       </div>
 
-      <iframe
-        id="frame-gemini"
-        class="provider-frame"
-        data-provider="gemini"
-        data-src="https://gemini.google.com/app"
-        title="Gemini"
-        allow="clipboard-read; clipboard-write; microphone"
-      ></iframe>
-
-      <iframe
-        id="frame-chatgpt"
-        class="provider-frame"
-        data-provider="chatgpt"
-        data-src="https://chatgpt.com/"
-        title="ChatGPT"
-        allow="clipboard-read; clipboard-write; microphone"
-      ></iframe>
-
-      <iframe
-        id="frame-claude"
-        class="provider-frame"
-        data-provider="claude"
-        data-src="https://claude.ai/new"
-        title="Claude"
-        allow="clipboard-read; clipboard-write; microphone"
-      ></iframe>
-
-      <iframe
-        id="frame-deepseek"
-        class="provider-frame"
-        data-provider="deepseek"
-        data-src="https://chat.deepseek.com/"
-        title="DeepSeek"
-        allow="clipboard-read; clipboard-write; microphone"
-      ></iframe>
+      <div id="recovery" class="recovery" role="alert" aria-live="polite">
+        <span id="recovery-msg" class="recovery-msg"></span>
+        <button id="btn-recovery-retry" type="button" class="recovery-btn">Retry</button>
+        <button id="btn-recovery-open" type="button" class="recovery-btn">Open in tab</button>
+      </div>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <footer class="dock" role="toolbar" aria-label="AI provider and page context controls">
       <div class="dock-left">
-        <div class="switcher" role="tablist" aria-label="Switch AI provider">
-          <button
-            id="tab-gemini"
-            class="seg-btn"
-            role="tab"
-            aria-selected="true"
-            aria-label="Gemini"
-            aria-controls="frame-gemini"
-            data-provider="gemini"
-            title="Switch to Gemini"
-          >
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 2.5C13.1 8.1 15.9 10.9 21.5 12C15.9 13.1 13.1 15.9 12 21.5C10.9 15.9 8.1 13.1 2.5 12C8.1 10.9 10.9 8.1 12 2.5Z"/>
-            </svg>
-            <span class="seg-lbl">Gemini</span>
-          </button>
-          <button
-            id="tab-chatgpt"
-            class="seg-btn"
-            role="tab"
-            aria-selected="false"
-            aria-label="ChatGPT"
-            aria-controls="frame-chatgpt"
-            data-provider="chatgpt"
-            title="Switch to ChatGPT"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path id="knot" d="M8 14.31V7.55a5.5 5.5 0 0 1 10.77-1.57"/>
-              <use href="#knot" transform="rotate(60 12 12)"/>
-              <use href="#knot" transform="rotate(120 12 12)"/>
-              <use href="#knot" transform="rotate(180 12 12)"/>
-              <use href="#knot" transform="rotate(240 12 12)"/>
-              <use href="#knot" transform="rotate(300 12 12)"/>
-            </svg>
-            <span class="seg-lbl">ChatGPT</span>
-          </button>
-          <button
-            id="tab-claude"
-            class="seg-btn"
-            role="tab"
-            aria-selected="false"
-            aria-label="Claude"
-            aria-controls="frame-claude"
-            data-provider="claude"
-            title="Switch to Claude"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <line x1="12" y1="3" x2="12" y2="21"/>
-              <line x1="3" y1="12" x2="21" y2="12"/>
-              <line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>
-              <line x1="18.4" y1="5.6" x2="5.6" y2="18.4"/>
-            </svg>
-            <span class="seg-lbl">Claude</span>
-          </button>
-          <button
-            id="tab-deepseek"
-            class="seg-btn"
-            role="tab"
-            aria-selected="false"
-            aria-label="DeepSeek"
-            aria-controls="frame-deepseek"
-            data-provider="deepseek"
-            title="Switch to DeepSeek"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3.5 14.5c2-4.5 5.5-7 10-7 3.8 0 6.5 2 7 5-.2 3.5-3.2 6-7.5 6-3.2 0-5.8-1.4-7-3.5"/>
-              <path d="M3.5 14.5c-.5-2-.2-3.8 1-5 1.2 1.2 1.5 2.5 1.5 4"/>
-              <circle cx="15.5" cy="11.5" r="1" fill="currentColor" stroke="none"/>
-            </svg>
-            <span class="seg-lbl">DeepSeek</span>
-          </button>
-        </div>
+        <div id="switcher" class="switcher" role="tablist" aria-label="Switch AI provider"></div>
 
         <span class="divider" aria-hidden="true"></span>
 
@@ -598,6 +551,6 @@
     </footer>
   </div>
 
-  <script src="sidepanel.js"></script>
+  <script type="module" src="sidepanel.js"></script>
 </body>
 </html>

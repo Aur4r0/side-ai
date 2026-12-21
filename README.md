@@ -30,6 +30,7 @@ Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to
   - **Full** — Scrolls top-to-bottom and stitches a full-page `.png` screenshot (supports both window scroll and inner scroll containers).
 - **Fluid Panel Scaling**: Drag the browser's side-panel divider left or right—the embedded AI page smoothly scales to stay spacious and readable even in narrow sidebars, with zero extra clutter in the dock.
 - **Auto-Matched Dark & Light Theme**: Detects the active AI page's real rendered theme (dark or light) and automatically syncs the bottom dock to blend right in—even if your OS and AI web app use opposite themes.
+- **Smart Memory Management**: Keeps at most 2 active AI frames in memory at once and hibernates idle background providers—automatically restoring your exact conversation URL from session memory the moment you switch back.
 - **Per-Tab Session Continuity**: Remembers your active provider and conversation URL per browser tab in memory (`chrome.storage.session`), automatically wiped the moment you close the tab.
 - **Pop Out Anytime**: Click **Open in tab** to jump straight into the active conversation in a full browser tab.
 
@@ -38,7 +39,7 @@ Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to
 Side AI is 100% vanilla HTML/CSS/JS—no bundler, no `npm install`, no build step.
 
 1. **Get the extension**:
-   - **Download a release (recommended):** Grab `side-ai-v1.3.0.zip` from [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) and unzip it.
+   - **Download a release (recommended):** Grab `side-ai-v1.4.0.zip` from [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) and unzip it.
    - **Or clone from source:**
      ```sh
      git clone https://github.com/Aur4r0/side-ai.git

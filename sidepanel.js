@@ -1,22 +1,25 @@
-const PROVIDER_DEFS = [
-  { name: "gemini", conversationPath: /^\/(app|gem)\/[\w-]+(?:\/[\w-]+)*\/?$/ },
-  { name: "chatgpt", conversationPath: /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/ },
-  { name: "claude", conversationPath: /^\/chat\/[\w-]+\/?$/ },
-  { name: "deepseek", conversationPath: /^\/a\/chat\/s\/[\w-]+\/?$/ },
-];
-const PROVIDER_ORDER = PROVIDER_DEFS.map(def => def.name);
-const PROVIDERS = Object.fromEntries(PROVIDER_DEFS.map(({ name, conversationPath }) => {
-  const frame = document.getElementById(`frame-${name}`);
-  return [name, {
-    name, frame, label: frame.title, homeUrl: frame.dataset.src,
-    origin: new URL(frame.dataset.src).origin,
-    conversationPath,
-    tab: document.getElementById(`tab-${name}`),
-  }];
-}));
+import { PROVIDER_DEFS, PROVIDER_IDS } from "./providers.js";
+import {
+  getActiveTab,
+  checkTab,
+  pageFile,
+  screenshotFile,
+  fullScreenshotFile,
+  selectionText,
+} from "./capture.js";
+
 const STORAGE_KEY = "side_ai_active_provider";
-const stageEl = document.querySelector(".stage");
+const MAX_LIVE_FRAMES = 2;
+const FRAME_TARGET_WIDTH = 520;
+const FRAME_MIN_SCALE = 0.78;
+
+const stageEl = document.getElementById("stage");
+const switcherEl = document.getElementById("switcher");
 const skeletonEl = document.getElementById("skeleton");
+const recoveryEl = document.getElementById("recovery");
+const recoveryMsgEl = document.getElementById("recovery-msg");
+const btnRecoveryRetry = document.getElementById("btn-recovery-retry");
+const btnRecoveryOpen = document.getElementById("btn-recovery-open");
 const toastEl = document.getElementById("toast");
 const btnPage = document.getElementById("btn-page");
 const btnSelection = document.getElementById("btn-selection");
@@ -24,15 +27,51 @@ const btnScreenshot = document.getElementById("btn-screenshot");
 const btnFullScreenshot = document.getElementById("btn-full-screenshot");
 const btnNew = document.getElementById("btn-new");
 const btnOpen = document.getElementById("btn-open");
-const FULLSHOT_MAX_TILES = 28;
-const FULLSHOT_MAX_CANVAS_HEIGHT = 16000;
-const FULLSHOT_MAX_CANVAS_AREA = 64_000_000;
-const CAPTURE_MIN_INTERVAL_MS = 550;
+
 const pending = new Map();
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 let activeProvider;
 let toastTimer;
 let activation = 0;
+
+function createFrameElement(def) {
+  const frame = document.createElement("iframe");
+  frame.id = `frame-${def.name}`;
+  frame.className = "provider-frame";
+  frame.dataset.provider = def.name;
+  frame.dataset.src = def.homeUrl;
+  frame.title = def.label;
+  frame.allow = "clipboard-read; clipboard-write; microphone";
+  return frame;
+}
+
+function createTabElement(def, index) {
+  const tab = document.createElement("button");
+  tab.id = `tab-${def.name}`;
+  tab.className = "seg-btn";
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-selected", String(index === 0));
+  tab.setAttribute("aria-label", def.label);
+  tab.setAttribute("aria-controls", `frame-${def.name}`);
+  tab.dataset.provider = def.name;
+  tab.title = `Switch to ${def.label}`;
+  tab.innerHTML = `${def.iconSvg}<span class="seg-lbl">${def.label}</span>`;
+  return tab;
+}
+
+const PROVIDERS = Object.fromEntries(PROVIDER_DEFS.map((def, index) => {
+  const frame = createFrameElement(def);
+  const tab = createTabElement(def, index);
+  stageEl.appendChild(frame);
+  switcherEl.appendChild(tab);
+  return [def.name, {
+    ...def,
+    frame,
+    tab,
+    lastUsedAt: 0,
+    unready: false,
+  }];
+}));
 
 function conversationUrl(cfg, value) {
   if (typeof value !== "string" || !value.startsWith(`${cfg.origin}/`)) return null;
@@ -50,9 +89,12 @@ function showToast(message, error = false) {
 
 function render() {
   const cfg = PROVIDERS[activeProvider];
+  if (!cfg) return;
   if (cfg.theme) document.documentElement.dataset.theme = cfg.theme;
   else delete document.documentElement.dataset.theme;
   skeletonEl.classList.toggle("is-hidden", !cfg.loading);
+  recoveryMsgEl.textContent = `${cfg.label} didn't respond`;
+  recoveryEl.classList.toggle("is-visible", !cfg.loading && !!cfg.unready);
   for (const button of [btnPage, btnSelection, btnScreenshot, btnFullScreenshot]) {
     button.disabled = !!cfg.busy;
     button.classList.toggle("is-busy", cfg.busy === button);
@@ -68,7 +110,29 @@ function cancelPending(frame) {
 function reveal(cfg) {
   clearTimeout(cfg.timer);
   cfg.loading = false;
+  cfg.unready = !cfg.ready;
   render();
+}
+
+// Keep at most MAX_LIVE_FRAMES SPAs mounted simultaneously to cap memory usage.
+// Hibernated providers restore their conversation URL from chrome.storage.session.
+function hibernateIdleFrames() {
+  const live = Object.values(PROVIDERS)
+    .filter(p => p.frame.hasAttribute("src"))
+    .sort((a, b) => a.lastUsedAt - b.lastUsedAt);
+  while (live.length > MAX_LIVE_FRAMES) {
+    const candidate = live.find(p => p.name !== activeProvider && !p.busy);
+    if (!candidate) break;
+    live.splice(live.indexOf(candidate), 1);
+    clearTimeout(candidate.timer);
+    cancelPending(candidate.frame);
+    const blank = createFrameElement(candidate);
+    candidate.frame.replaceWith(blank);
+    candidate.frame = blank;
+    candidate.ready = false;
+    candidate.loading = false;
+    candidate.unready = false;
+  }
 }
 
 window.addEventListener("message", ({ origin, source, data }) => {
@@ -76,6 +140,7 @@ window.addEventListener("message", ({ origin, source, data }) => {
   if (!cfg) return;
   if (data?.type === "SIDE_AI_READY") {
     cfg.ready = true;
+    cfg.unready = false;
     reveal(cfg);
   } else if (data?.type === "SIDE_AI_THEME" && (data.theme === "dark" || data.theme === "light")) {
     cfg.theme = data.theme;
@@ -139,6 +204,7 @@ function startChat(cfg, tab, resumeUrl) {
   cfg.owner = tab?.id;
   cfg.ready = false;
   cfg.loading = true;
+  cfg.unready = false;
   cfg.busy = false;
   const loaded = () => {
     if (cfg.frame !== frame) return;
@@ -150,6 +216,7 @@ function startChat(cfg, tab, resumeUrl) {
   cfg.timer = setTimeout(loaded, 8500);
   frame.src = resumeUrl || cfg.homeUrl;
   previous.replaceWith(frame);
+  hibernateIdleFrames();
   render();
   if (tab && !resumeUrl) runAction(cfg, null, tab);
 }
@@ -164,7 +231,7 @@ async function setActiveProvider(name, persist = true, fresh = false) {
     if (location.protocol !== "chrome-extension:") return;
     [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab) {
-      const keys = ["active", ...PROVIDER_ORDER].map(key => `${tab.id}:${key}`);
+      const keys = ["active", ...PROVIDER_IDS].map(key => `${tab.id}:${key}`);
       state = await chrome.storage.session.get(keys);
     }
     if (epoch !== activation) return;
@@ -173,7 +240,8 @@ async function setActiveProvider(name, persist = true, fresh = false) {
     name = state[`${tab?.id}:active`];
     try { name ||= localStorage.getItem(STORAGE_KEY); } catch {}
   }
-  activeProvider = Object.hasOwn(PROVIDERS, name) ? name : PROVIDER_ORDER[0];
+  activeProvider = Object.hasOwn(PROVIDERS, name) ? name : PROVIDER_IDS[0];
+  PROVIDERS[activeProvider].lastUsedAt = Date.now();
   toastEl.classList.remove("is-visible");
   for (const cfg of Object.values(PROVIDERS)) {
     const selected = cfg.name === activeProvider;
@@ -192,606 +260,6 @@ async function setActiveProvider(name, persist = true, fresh = false) {
   if (persist) {
     try { localStorage.setItem(STORAGE_KEY, activeProvider); } catch {}
   }
-}
-
-async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || tab.pendingUrl || !/^(https?|file):\/\//.test(tab.url) ||
-      /^https?:\/\/(chromewebstore\.google\.com\/|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)/.test(tab.url)) {
-    throw new Error("Switch to a web page first");
-  }
-  return tab;
-}
-
-async function checkTab(tab) {
-  const current = await getActiveTab();
-  if (current.id !== tab.id || current.url !== tab.url) throw new Error("Tab changed — try again");
-}
-
-function filename(url, extension, suffix = "") {
-  const { hostname, pathname } = new URL(url);
-  const base = [hostname.replace(/^www\./, ""), pathname.split("/").filter(Boolean).at(-1)]
-    .filter(Boolean).join("-").replace(/[^a-z0-9]+/gi, "-").slice(0, 48).replace(/^-+|-+$/g, "");
-  return `${base || "page-context"}${suffix}.${extension}`;
-}
-
-function extractPageMarkdown(maxChars = 500000) {
-  const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "CANVAS", "HEAD", "META", "LINK", "TITLE"]);
-  const BLOCK_TAGS = new Set([
-    "ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DD", "DETAILS", "DIALOG", "DIV", "DL", "DT",
-    "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER",
-    "HR", "LI", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "SUMMARY", "TABLE", "TBODY", "TFOOT",
-    "THEAD", "TR", "UL",
-  ]);
-  const clean = s => (s || "")
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
-  const isHidden = (el, win) => {
-    if (el.hidden) return true;
-    return win.getComputedStyle?.(el)?.display === "none";
-  };
-
-  const isVisibleText = (node, win) => {
-    const el = node.parentElement;
-    if (!el) return true;
-    const visibility = win.getComputedStyle?.(el)?.visibility;
-    return visibility !== "hidden" && visibility !== "collapse";
-  };
-
-  const isBlock = (el, win) => {
-    if (BLOCK_TAGS.has(el.tagName)) return true;
-    const display = win.getComputedStyle?.(el)?.display || "";
-    return display === "block" || display === "flex" || display === "grid" ||
-      display === "list-item" || display === "table" || display === "table-row";
-  };
-
-  const markWalkAncestors = root => {
-    const ancestors = new Set();
-    if (!root) return ancestors;
-    const mark = node => {
-      for (let cur = node; cur && !ancestors.has(cur); cur = cur.parentNode) {
-        ancestors.add(cur);
-      }
-    };
-    if (root.shadowRoot || root.tagName === "IFRAME" || root.tagName === "SLOT") mark(root);
-    if (typeof root.querySelectorAll === "function") {
-      for (const el of root.querySelectorAll("*")) {
-        if (el.shadowRoot || el.tagName === "IFRAME" || el.tagName === "SLOT") mark(el);
-      }
-    }
-    return ancestors;
-  };
-
-  const collectFromRoot = (root, win, visitedDocs) => {
-    if (!root) return "";
-    const rootAncestors = markWalkAncestors(root);
-    if (!rootAncestors.size && typeof root.innerText === "string") {
-      return root.innerText;
-    }
-
-    const parts = [];
-    const pushBreak = () => {
-      if (parts.length && !parts[parts.length - 1].endsWith("\n")) parts.push("\n");
-    };
-
-    const walk = (node, currentWin, walkAncestors) => {
-      if (!node) return;
-      if (node.nodeType === 3) {
-        if (!isVisibleText(node, currentWin)) return;
-        const ws = currentWin.getComputedStyle?.(node.parentElement)?.whiteSpace || "";
-        const preserve = ws.startsWith("pre");
-        const raw = node.nodeValue || "";
-        let val = preserve ? raw : raw.replace(/\s+/g, " ");
-        if (!preserve && (!parts.length || /\s$/.test(parts[parts.length - 1]))) {
-          val = val.replace(/^ /, "");
-        }
-        if (val) parts.push(val);
-        return;
-      }
-      if (node.nodeType !== 1 && node.nodeType !== 11) return;
-
-      if (node.nodeType === 1) {
-        if (SKIP_TAGS.has(node.tagName)) return;
-        if (isHidden(node, currentWin)) return;
-        if (node.tagName === "BR") {
-          parts.push("\n");
-          return;
-        }
-        if (node.tagName === "IFRAME") {
-          try {
-            const rect = node.getBoundingClientRect?.();
-            if (rect && rect.width === 0 && rect.height === 0) return;
-            const frameDoc = node.contentDocument;
-            const frameWin = node.contentWindow || currentWin;
-            if (frameDoc?.body && !visitedDocs.has(frameDoc)) {
-              visitedDocs.add(frameDoc);
-              const frameText = clean(collectFromRoot(frameDoc.body, frameWin, visitedDocs));
-              if (frameText) {
-                pushBreak();
-                parts.push(frameText);
-                pushBreak();
-              }
-            }
-          } catch {}
-          return;
-        }
-        if (node.tagName === "SLOT" && typeof node.assignedNodes === "function") {
-          const assigned = node.assignedNodes({ flatten: true });
-          const children = assigned.length ? assigned : [...node.childNodes];
-          for (const child of children) {
-            const childAncestors = child.nodeType === 1 ? markWalkAncestors(child) : walkAncestors;
-            walk(child, currentWin, childAncestors);
-          }
-          return;
-        }
-        if (node.tagName === "TD" || node.tagName === "TH") {
-          if (parts.length && !/[\n\t]$/.test(parts[parts.length - 1])) parts.push("\t");
-        }
-        const block = isBlock(node, currentWin);
-        if (block) pushBreak();
-
-        if (node.shadowRoot) {
-          walk(node.shadowRoot, currentWin, markWalkAncestors(node.shadowRoot));
-        } else if (node.tagName === "DETAILS" && !node.open) {
-          const summary = [...node.children].find(child => child.tagName === "SUMMARY");
-          if (summary) walk(summary, currentWin, walkAncestors);
-        } else if (!walkAncestors.has(node) && typeof node.innerText === "string") {
-          const sub = node.innerText;
-          if (sub) parts.push(sub);
-        } else {
-          for (const child of node.childNodes) walk(child, currentWin, walkAncestors);
-        }
-
-        if (block) pushBreak();
-        return;
-      }
-
-      for (const child of node.childNodes) walk(child, currentWin, walkAncestors);
-    };
-
-    walk(root, win, rootAncestors);
-    return parts.join("");
-  };
-
-  const root = document.body || document.documentElement;
-  const visitedDocs = new Set([document]);
-  const text = clean(collectFromRoot(root, window, visitedDocs));
-  if (!text) return null;
-  const content = text.length > maxChars
-    ? `${text.slice(0, maxChars)}\n\n[Truncated: showing first ${maxChars.toLocaleString("en-US")} of ${text.length.toLocaleString("en-US")} characters]`
-    : text;
-  return `# ${document.title || "Untitled page"}\nURL: ${location.origin}${location.pathname}\n\n${content}\n`;
-}
-
-async function pageFile(tab) {
-  const [{ result }] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: extractPageMarkdown,
-  });
-  if (!result) throw new Error("No readable text — try Shot");
-  return new File([result], filename(tab.url, "md"), { type: "text/markdown" });
-}
-
-async function screenshotFile(tab) {
-  await checkTab(tab);
-  const image = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
-  const blob = await (await fetch(image)).blob();
-  return new File([blob], filename(tab.url, "png"), { type: "image/png" });
-}
-
-function computeFullShotSlices({ viewportHeight, containerTop, containerBottom, stepHeight, tiles }) {
-  if (!tiles.length) return { slices: [], totalCssHeight: 0 };
-  if (tiles.length === 1) {
-    return {
-      slices: [{ tileIndex: 0, srcCssY: 0, srcCssH: viewportHeight, destCssY: 0 }],
-      totalCssHeight: viewportHeight,
-    };
-  }
-  const baseY = tiles[0].actualY;
-  const slices = [{ tileIndex: 0, srcCssY: 0, srcCssH: containerBottom, destCssY: 0 }];
-  let prevScrollBottom = baseY + stepHeight;
-
-  for (let i = 1; i < tiles.length; i++) {
-    const actualY = tiles[i].actualY;
-    const overlap = prevScrollBottom - actualY;
-    if (overlap >= stepHeight) continue;
-    const clampedOverlap = Math.max(0, overlap);
-    const newCssH = stepHeight - clampedOverlap;
-    if (newCssH <= 0) continue;
-    slices.push({
-      tileIndex: i,
-      srcCssY: containerTop + clampedOverlap,
-      srcCssH: newCssH,
-      destCssY: containerTop + (prevScrollBottom - baseY),
-    });
-    prevScrollBottom = actualY + stepHeight;
-  }
-
-  let totalCssHeight = containerTop + (prevScrollBottom - baseY);
-  const footerCssH = Math.max(0, viewportHeight - containerBottom);
-  if (footerCssH > 0) {
-    slices.push({
-      tileIndex: tiles.length - 1,
-      srcCssY: containerBottom,
-      srcCssH: footerCssH,
-      destCssY: totalCssHeight,
-    });
-    totalCssHeight += footerCssH;
-  }
-
-  return { slices, totalCssHeight };
-}
-
-function computeCanvasDimensions({
-  viewportWidth,
-  viewportHeight,
-  totalCssHeight,
-  bitmapWidth,
-  bitmapHeight,
-  maxHeight = FULLSHOT_MAX_CANVAS_HEIGHT,
-  maxArea = FULLSHOT_MAX_CANVAS_AREA,
-}) {
-  const scaleX = bitmapWidth / viewportWidth;
-  const scaleY = bitmapHeight / viewportHeight;
-  const naturalWidth = bitmapWidth;
-  const naturalHeight = Math.max(1, Math.round(totalCssHeight * scaleY));
-  let fitScale = 1;
-  if (naturalHeight > maxHeight) {
-    fitScale = Math.min(fitScale, maxHeight / naturalHeight);
-  }
-  if (naturalWidth * naturalHeight * fitScale * fitScale > maxArea) {
-    fitScale = Math.min(fitScale, Math.sqrt(maxArea / (naturalWidth * naturalHeight)));
-  }
-  return {
-    canvasWidth: Math.max(1, Math.round(naturalWidth * fitScale)),
-    canvasHeight: Math.max(1, Math.round(naturalHeight * fitScale)),
-    scaleX,
-    scaleY,
-    fitScale,
-  };
-}
-
-function prepareFullShot(sessionId) {
-  const waitFrames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const docEl = document.scrollingElement || document.documentElement;
-  const docScrollHeight = Math.max(
-    docEl?.scrollHeight || 0,
-    document.documentElement?.scrollHeight || 0,
-    document.body?.scrollHeight || 0,
-  );
-
-  let target = docEl;
-  let isWindow = true;
-  let containerTop = 0;
-  let containerBottom = viewportHeight;
-  let stepHeight = viewportHeight;
-  let scrollHeight = docScrollHeight;
-
-  if (docScrollHeight <= viewportHeight + 4) {
-    let best = null;
-    let bestArea = 0;
-    let bestScrollHeight = 0;
-    for (const el of document.querySelectorAll("*")) {
-      if (el === docEl || el === document.documentElement) continue;
-      if (el.clientHeight <= 0 || el.clientWidth <= 0) continue;
-      if (el.scrollHeight <= el.clientHeight + 20) continue;
-      const style = getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden") continue;
-      if (!/^(auto|scroll|overlay)$/.test(style.overflowY)) continue;
-      const rect = el.getBoundingClientRect();
-      const visLeft = Math.max(0, rect.left);
-      const visRight = Math.min(viewportWidth, rect.right);
-      const visTop = Math.max(0, rect.top);
-      const visBottom = Math.min(viewportHeight, rect.bottom);
-      const visW = visRight - visLeft;
-      const visH = visBottom - visTop;
-      if (visW < viewportWidth * 0.4 || visH < viewportHeight * 0.4) continue;
-      const area = visW * visH;
-      if (area < viewportWidth * viewportHeight * 0.25) continue;
-      if (area > bestArea || (area === bestArea && el.scrollHeight > bestScrollHeight)) {
-        best = el;
-        bestArea = area;
-        bestScrollHeight = el.scrollHeight;
-      }
-    }
-    if (best) {
-      target = best;
-      isWindow = false;
-      const style = getComputedStyle(best);
-      const rect = best.getBoundingClientRect();
-      const borderTop = parseFloat(style.borderTopWidth) || 0;
-      const innerTop = Math.max(0, rect.top + borderTop);
-      const innerBottom = Math.min(viewportHeight, innerTop + best.clientHeight);
-      containerTop = Math.round(innerTop);
-      containerBottom = Math.round(innerBottom);
-      stepHeight = Math.max(1, containerBottom - containerTop);
-      scrollHeight = best.scrollHeight;
-    }
-  }
-
-  const origScrollTop = isWindow ? window.scrollY : target.scrollTop;
-  const origScrollLeft = isWindow ? window.scrollX : target.scrollLeft;
-  const htmlEl = document.documentElement;
-  const origHtmlBehavior = {
-    value: htmlEl.style.getPropertyValue("scroll-behavior"),
-    priority: htmlEl.style.getPropertyPriority("scroll-behavior"),
-  };
-  const origTargetBehavior = target !== htmlEl ? {
-    value: target.style.getPropertyValue("scroll-behavior"),
-    priority: target.style.getPropertyPriority("scroll-behavior"),
-  } : null;
-
-  htmlEl.style.setProperty("scroll-behavior", "auto", "important");
-  if (target !== htmlEl) target.style.setProperty("scroll-behavior", "auto", "important");
-
-  if (isWindow) window.scrollTo(origScrollLeft, 0);
-  else target.scrollTop = 0;
-
-  window.__sideAiFullShot = {
-    sessionId,
-    target,
-    isWindow,
-    origScrollTop,
-    origScrollLeft,
-    origHtmlBehavior,
-    origTargetBehavior,
-    fixedHidden: false,
-    hiddenElements: [],
-  };
-
-  return waitFrames().then(() => ({
-    isWindow,
-    viewportWidth,
-    viewportHeight,
-    dpr: window.devicePixelRatio || 1,
-    scrollHeight: isWindow
-      ? Math.max(docEl?.scrollHeight || 0, document.documentElement?.scrollHeight || 0, document.body?.scrollHeight || 0)
-      : target.scrollHeight,
-    containerTop,
-    containerBottom,
-    stepHeight,
-    actualY: isWindow ? window.scrollY : target.scrollTop,
-  }));
-}
-
-function stepFullShot(sessionId, targetY, hideFixed) {
-  const waitFrames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  const state = window.__sideAiFullShot;
-  if (!state || state.sessionId !== sessionId) return null;
-
-  if (hideFixed && !state.fixedHidden) {
-    state.fixedHidden = true;
-    for (const el of document.querySelectorAll("*")) {
-      if (el === state.target || el.contains(state.target)) continue;
-      const style = getComputedStyle(el);
-      if (style.position !== "fixed" && style.position !== "sticky") continue;
-      if (style.visibility === "hidden") continue;
-      state.hiddenElements.push({
-        el,
-        value: el.style.getPropertyValue("visibility"),
-        priority: el.style.getPropertyPriority("visibility"),
-      });
-      el.style.setProperty("visibility", "hidden", "important");
-    }
-  }
-
-  if (state.isWindow) window.scrollTo(state.origScrollLeft, targetY);
-  else state.target.scrollTop = targetY;
-
-  return waitFrames().then(() => {
-    const docEl = document.scrollingElement || document.documentElement;
-    return {
-      actualY: state.isWindow ? window.scrollY : state.target.scrollTop,
-      scrollHeight: state.isWindow
-        ? Math.max(docEl?.scrollHeight || 0, document.documentElement?.scrollHeight || 0, document.body?.scrollHeight || 0)
-        : state.target.scrollHeight,
-    };
-  });
-}
-
-function restoreFullShot(sessionId) {
-  const state = window.__sideAiFullShot;
-  if (!state || state.sessionId !== sessionId) return false;
-
-  for (const { el, value, priority } of state.hiddenElements) {
-    if (value) el.style.setProperty("visibility", value, priority);
-    else el.style.removeProperty("visibility");
-  }
-
-  if (state.isWindow) window.scrollTo(state.origScrollLeft, state.origScrollTop);
-  else state.target.scrollTop = state.origScrollTop;
-
-  const htmlEl = document.documentElement;
-  if (state.origHtmlBehavior.value) {
-    htmlEl.style.setProperty("scroll-behavior", state.origHtmlBehavior.value, state.origHtmlBehavior.priority);
-  } else {
-    htmlEl.style.removeProperty("scroll-behavior");
-  }
-  if (state.origTargetBehavior && state.target !== htmlEl) {
-    if (state.origTargetBehavior.value) {
-      state.target.style.setProperty("scroll-behavior", state.origTargetBehavior.value, state.origTargetBehavior.priority);
-    } else {
-      state.target.style.removeProperty("scroll-behavior");
-    }
-  }
-
-  delete window.__sideAiFullShot;
-  return true;
-}
-
-async function captureVisibleTabRateLimited(windowId, rateState) {
-  const backoffs = [650, 1000, 1500];
-  for (let attempt = 0; attempt <= backoffs.length; attempt++) {
-    const elapsed = Date.now() - rateState.lastCaptureAt;
-    if (rateState.lastCaptureAt && elapsed < CAPTURE_MIN_INTERVAL_MS) {
-      await wait(CAPTURE_MIN_INTERVAL_MS - elapsed);
-    }
-    try {
-      rateState.lastCaptureAt = Date.now();
-      return await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
-    } catch (error) {
-      const rateLimited = /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|quota/i.test(error?.message || "");
-      if (!rateLimited || attempt === backoffs.length) throw error;
-      await wait(backoffs[attempt]);
-    }
-  }
-}
-
-async function stitchFullShotTiles(tiles, layout) {
-  const blobs = await Promise.all(tiles.map(async tile => (await fetch(tile.dataUrl)).blob()));
-  if (blobs.length === 1) return blobs[0];
-
-  const firstBitmap = await createImageBitmap(blobs[0]);
-  const { slices, totalCssHeight } = computeFullShotSlices({ ...layout, tiles });
-  const dims = computeCanvasDimensions({
-    viewportWidth: layout.viewportWidth,
-    viewportHeight: layout.viewportHeight,
-    totalCssHeight,
-    bitmapWidth: firstBitmap.width,
-    bitmapHeight: firstBitmap.height,
-  });
-
-  const canvas = document.createElement("canvas");
-  canvas.width = dims.canvasWidth;
-  canvas.height = dims.canvasHeight;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    firstBitmap.close();
-    throw new Error("Could not initialize canvas");
-  }
-
-  let currentTileIndex = 0;
-  let currentBitmap = firstBitmap;
-  try {
-    for (const slice of slices) {
-      if (slice.tileIndex !== currentTileIndex) {
-        currentBitmap.close();
-        currentTileIndex = slice.tileIndex;
-        currentBitmap = await createImageBitmap(blobs[currentTileIndex]);
-      }
-      const srcY = slice.srcCssY * dims.scaleY;
-      const srcH = slice.srcCssH * dims.scaleY;
-      const dstY = slice.destCssY * dims.scaleY * dims.fitScale;
-      const dstH = slice.srcCssH * dims.scaleY * dims.fitScale;
-      ctx.drawImage(currentBitmap, 0, srcY, currentBitmap.width, srcH, 0, dstY, dims.canvasWidth, dstH);
-    }
-  } finally {
-    currentBitmap?.close();
-  }
-
-  const stitched = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-  if (!stitched) throw new Error("Failed to encode full-page screenshot");
-  return stitched;
-}
-
-async function fullScreenshotFile(tab) {
-  await checkTab(tab);
-  const sessionId = crypto.randomUUID();
-  const rateState = { lastCaptureAt: 0 };
-  const [{ result: layout }] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: prepareFullShot,
-    args: [sessionId],
-  });
-
-  if (!layout || layout.viewportWidth <= 0 || layout.viewportHeight <= 0) {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: restoreFullShot, args: [sessionId] }).catch(() => {});
-    const image = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
-    const blob = await (await fetch(image)).blob();
-    return new File([blob], filename(tab.url, "png", "-full"), { type: "image/png" });
-  }
-
-  const tiles = [];
-  try {
-    await checkTab(tab);
-    const estTiles = Math.min(
-      FULLSHOT_MAX_TILES,
-      Math.max(1, Math.ceil(layout.scrollHeight / Math.max(1, layout.stepHeight))),
-    );
-    if (estTiles > 1) showToast(`Capturing full page (1/${estTiles})…`);
-
-    const firstDataUrl = await captureVisibleTabRateLimited(tab.windowId, rateState);
-    tiles.push({ actualY: layout.actualY, dataUrl: firstDataUrl });
-
-    let currentScrollHeight = layout.scrollHeight;
-    let prevActualY = layout.actualY;
-
-    while (tiles.length < FULLSHOT_MAX_TILES && prevActualY + layout.stepHeight < currentScrollHeight - 1) {
-      await checkTab(tab);
-      const maxScroll = Math.max(0, currentScrollHeight - layout.stepHeight);
-      const nextTargetY = Math.min(prevActualY + layout.stepHeight, maxScroll);
-      if (nextTargetY <= prevActualY) break;
-
-      const [{ result: step }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: stepFullShot,
-        args: [sessionId, nextTargetY, tiles.length === 1],
-      });
-      if (!step || step.actualY <= prevActualY) break;
-
-      currentScrollHeight = step.scrollHeight;
-      const totalEst = Math.min(
-        FULLSHOT_MAX_TILES,
-        Math.max(tiles.length + 1, Math.ceil(currentScrollHeight / Math.max(1, layout.stepHeight))),
-      );
-      showToast(`Capturing full page (${tiles.length + 1}/${totalEst})…`);
-
-      await checkTab(tab);
-      const dataUrl = await captureVisibleTabRateLimited(tab.windowId, rateState);
-      tiles.push({ actualY: step.actualY, dataUrl });
-      prevActualY = step.actualY;
-    }
-  } finally {
-    await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: restoreFullShot,
-      args: [sessionId],
-    }).catch(() => {});
-  }
-
-  const blob = await stitchFullShotTiles(tiles, layout);
-  return new File([blob], filename(tab.url, "png", "-full"), { type: "image/png" });
-}
-
-function readSelection() {
-  let field = document.activeElement;
-  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-  // A parent can retain stale selection text (including password bullets)
-  // after focus has moved into its iframe and the panel has taken focus.
-  if (field?.matches("iframe, frame")) return { child: true };
-  let text;
-  if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
-    if (field.type === "password" || field.selectionStart == null) return null;
-    text = field.value.slice(field.selectionStart, field.selectionEnd);
-  } else {
-    text = getSelection()?.toString();
-  }
-  if (!text?.trim()) return null;
-  return { text: text.trim(), focused: document.hasFocus(), title: document.title, url: location.origin + location.pathname };
-}
-
-function formatSelectionMarkdown(data) {
-  const normalized = data.text.replace(/\r\n?/g, "\n");
-  let maxRun = 0;
-  for (const match of normalized.matchAll(/`+/g)) {
-    if (match[0].length > maxRun) maxRun = match[0].length;
-  }
-  const fence = "`".repeat(Math.max(3, maxRun + 1));
-  return `From "${data.title || "Untitled page"}" (${data.url}):\n${fence}\n${normalized}\n${fence}\n\n`;
-}
-
-async function selectionText(tab) {
-  const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: readSelection });
-  const main = results.find(item => item.frameId === 0)?.result;
-  const selections = (main?.child ? results.map(item => item.result) : [main]).filter(item => item?.text);
-  const data = selections.find(item => item.focused) || (selections.length === 1 && selections[0]);
-  if (!data) throw new Error("Highlight text on the page first");
-  return formatSelectionMarkdown(data);
 }
 
 async function runAction(cfg, button, initialTab) {
@@ -817,7 +285,7 @@ async function runAction(cfg, button, initialTab) {
     for (const [control, makeFile, label, auto] of [
       [btnPage, pageFile, "page", true],
       [btnScreenshot, screenshotFile, "screenshot", true],
-      [btnFullScreenshot, fullScreenshotFile, "full screenshot", false],
+      [btnFullScreenshot, t => fullScreenshotFile(t, showToast), "full screenshot", false],
     ]) {
       if (automatic ? !auto : button !== control) continue;
       try {
@@ -841,26 +309,7 @@ async function runAction(cfg, button, initialTab) {
   }
 }
 
-for (const cfg of Object.values(PROVIDERS)) {
-  cfg.tab.addEventListener("click", () => setActiveProvider(cfg.name));
-}
-document.querySelector(".switcher").addEventListener("keydown", event => {
-  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-  event.preventDefault();
-  const idx = PROVIDER_ORDER.indexOf(activeProvider);
-  let next;
-  if (event.key === "Home") next = PROVIDER_ORDER[0];
-  else if (event.key === "End") next = PROVIDER_ORDER[PROVIDER_ORDER.length - 1];
-  else if (event.key === "ArrowRight") next = PROVIDER_ORDER[(idx + 1) % PROVIDER_ORDER.length];
-  else next = PROVIDER_ORDER[(idx - 1 + PROVIDER_ORDER.length) % PROVIDER_ORDER.length];
-  setActiveProvider(next);
-  PROVIDERS[next].tab.focus();
-});
-for (const button of [btnPage, btnSelection, btnScreenshot, btnFullScreenshot]) {
-  button.addEventListener("click", () => runAction(PROVIDERS[activeProvider], button));
-}
-btnNew.addEventListener("click", () => setActiveProvider(activeProvider, false, true));
-btnOpen.addEventListener("click", async () => {
+async function openActiveInTab() {
   const cfg = PROVIDERS[activeProvider];
   let url = cfg.homeUrl;
   try {
@@ -869,12 +318,36 @@ btnOpen.addEventListener("click", async () => {
     if (candidate.origin === cfg.origin && !candidate.username && !candidate.password) url = candidate.href;
   } catch {}
   await chrome.tabs.create({ url });
+}
+
+for (const cfg of Object.values(PROVIDERS)) {
+  cfg.tab.addEventListener("click", () => setActiveProvider(cfg.name));
+}
+switcherEl.addEventListener("keydown", event => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const idx = PROVIDER_IDS.indexOf(activeProvider);
+  let next;
+  if (event.key === "Home") next = PROVIDER_IDS[0];
+  else if (event.key === "End") next = PROVIDER_IDS[PROVIDER_IDS.length - 1];
+  else if (event.key === "ArrowRight") next = PROVIDER_IDS[(idx + 1) % PROVIDER_IDS.length];
+  else next = PROVIDER_IDS[(idx - 1 + PROVIDER_IDS.length) % PROVIDER_IDS.length];
+  setActiveProvider(next);
+  PROVIDERS[next].tab.focus();
 });
+for (const button of [btnPage, btnSelection, btnScreenshot, btnFullScreenshot]) {
+  button.addEventListener("click", () => runAction(PROVIDERS[activeProvider], button));
+}
+btnNew.addEventListener("click", () => setActiveProvider(activeProvider, false, true));
+btnOpen.addEventListener("click", openActiveInTab);
+btnRecoveryRetry.addEventListener("click", () => {
+  const cfg = PROVIDERS[activeProvider];
+  cfg.frame.removeAttribute("src");
+  setActiveProvider(activeProvider, false, false);
+});
+btnRecoveryOpen.addEventListener("click", openActiveInTab);
 
-const FRAME_TARGET_WIDTH = 520;
-const FRAME_MIN_SCALE = 0.78;
 let scaleRaf = 0;
-
 function syncFrameScale() {
   scaleRaf = 0;
   const width = stageEl?.clientWidth || 0;
@@ -882,7 +355,6 @@ function syncFrameScale() {
   const scale = width >= FRAME_TARGET_WIDTH ? 1 : Math.max(FRAME_MIN_SCALE, Math.min(1, width / FRAME_TARGET_WIDTH));
   stageEl.style.setProperty("--frame-scale", scale === 1 ? "1" : scale.toFixed(3));
 }
-
 if (stageEl && typeof ResizeObserver === "function") {
   new ResizeObserver(() => {
     if (!scaleRaf) scaleRaf = requestAnimationFrame(syncFrameScale);

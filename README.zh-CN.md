@@ -30,6 +30,7 @@ Side AI 直接把 **Gemini**、**ChatGPT**、**Claude**、**DeepSeek** 钉在当
   - **Full（整页长截图）** — 自动从头滚到底逐屏拼接完整长图 `.png` 并挂进输入框（支持普通页面滚动与内部滚动容器）。
 - **拖拽侧边栏，页面自动流式缩放**：左右拖动浏览器侧边栏分隔条时，AI 对话页面自动平滑调整缩放比例——即使拖到很窄的侧边栏，排版依然舒展不拥挤，底部栏也保持极简零冗余。
 - **底部栏主题自动融合**：实时感知当前 AI 页面实际渲染的深色/浅色主题并同步底部栏配色，哪怕你的系统和 AI 网页开了相反的明暗模式，看起来也浑然一体。
+- **智能后台休眠省内存**：最多同时保留 2 个活跃 AI 页面常驻内存，其余后台页面自动休眠释放内存；切回时自动按内存里的会话链接秒恢复原对话。
 - **按标签页记忆会话**：每个浏览器标签页独立记住当前选中的 AI 和会话链接（仅存于内存 `chrome.storage.session`），关闭标签页自动清理。
 - **随时一键弹出完整标签页**：点右下角 **Open in tab** 即可在新标签页里继续当前对话。
 
@@ -38,7 +39,7 @@ Side AI 直接把 **Gemini**、**ChatGPT**、**Claude**、**DeepSeek** 钉在当
 Side AI 是纯原生 HTML/CSS/JS，零构建、零 npm 依赖：
 
 1. **获取扩展文件**：
-   - **直接下载 Release（推荐）：** 前往 [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) 下载 `side-ai-v1.3.0.zip` 并解压。
+   - **直接下载 Release（推荐）：** 前往 [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) 下载 `side-ai-v1.4.0.zip` 并解压。
    - **或者克隆源码：**
      ```sh
      git clone https://github.com/Aur4r0/side-ai.git

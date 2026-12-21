@@ -59,7 +59,7 @@
     const picker = config.pickFileInput(inputs) || null;
     const image = config.pickImageInput(inputs, picker) || null;
     const chips = root.querySelectorAll(config.chipSelector).length;
-    return { editor, picker, image, chips };
+    return { editor, root, picker, image, chips };
   }
 
   function isHome() {
@@ -98,16 +98,32 @@
     input.dispatchEvent(new Event("change", { bubbles: true }));
     // Never retry an unconfirmed upload by pasting or dropping it: a slow
     // preview could otherwise deliver the same page two or three times.
-    const deadline = Date.now() + 3800;
-    do {
-      await wait(120);
-      const current = composer();
-      if (current && current.chips > view.chips) {
-        if (!automatic) current.editor.focus();
-        return;
-      }
-    } while (Date.now() < deadline);
-    throw new Error("Attachment not confirmed — check the composer");
+    // Confirm attachment via MutationObserver on the composer root (with a
+    // periodic fallback check and hard 3.8s timeout).
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (ok, err) => {
+        if (settled) return;
+        settled = true;
+        observer.disconnect();
+        clearInterval(interval);
+        clearTimeout(timeout);
+        if (ok) resolve();
+        else reject(err);
+      };
+      const check = () => {
+        const current = composer();
+        if (current && current.chips > view.chips) {
+          if (!automatic) current.editor.focus();
+          done(true);
+        }
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(view.root || document.body, { childList: true, subtree: true, attributes: true });
+      const interval = setInterval(check, 300);
+      const timeout = setTimeout(() => done(false, new Error("Attachment not confirmed — check the composer")), 3800);
+      check();
+    });
   }
 
   window.addEventListener("message", async event => {
