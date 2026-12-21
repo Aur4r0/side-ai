@@ -12,7 +12,7 @@ Side AI is a zero-build Chromium Manifest V3 extension (vanilla HTML/CSS/JS, no 
 
 ## Conventions & Invariants
 - Keep the extension zero-build and dependency-free.
-- Keep `declarativeNetRequest` rules strictly scoped to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`. Never weaken framing headers globally or on auth domains.
+- Keep `declarativeNetRequest` rules strictly scoped to `resourceTypes: ["sub_frame"]` and `initiatorDomains: [chrome.runtime.id]` (with `"claude.ai"` additionally allowed only on the `claude.ai` rule so in-frame self-reloads do not get blocked, while still restricting `frame-ancestors` to `'self'` and this extension origin). Never weaken framing headers globally or on auth domains.
 - Keep provider definitions in sync across `manifest.json` (`frame-src` and `content_scripts.matches`), `rules.json`, `background.js` (`PROVIDER_IDS`), `provider-bridge.js` (`PROVIDER_CONFIGS`), `sidepanel.html` (`frame-*` / `tab-*`), and `sidepanel.js` (`PROVIDER_DEFS`).
 - Store conversation URLs only in `chrome.storage.session` (memory-only, cleaned on tab close); never persist conversation URLs to disk.
 - Do not add telemetry, remote scripts, or third-party backends.

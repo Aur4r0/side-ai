@@ -50,7 +50,7 @@ If your browser already uses `⌘B` / `Ctrl+B` (for example, to toggle the bookm
 - **Extension-scoped framing rules**: To embed Gemini, ChatGPT, Claude, and DeepSeek inside the side panel, `background.js` installs four dynamic `declarativeNetRequest` rules scoped strictly to `initiatorDomains: [chrome.runtime.id]` and `resourceTypes: ["sub_frame"]`:
   - `gemini.google.com`: removes `X-Frame-Options` (preserves Gemini's `Content-Security-Policy`).
   - `chatgpt.com`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
-  - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors chrome-extension://<this-extension-id>`.
+  - `claude.ai`: removes `X-Frame-Options` and replaces `Content-Security-Policy` with `frame-ancestors 'self' chrome-extension://<this-extension-id>`, scoped to `initiatorDomains: [chrome.runtime.id, "claude.ai"]` so Claude's in-frame self-reloads continue working without allowing third-party sites to frame it.
   - `chat.deepseek.com`: replaces `Content-Security-Policy` (`frame-ancestors 'none'`) with `frame-ancestors chrome-extension://<this-extension-id>`.
   Normal tabs, login domains, and other websites are unaffected.
 - **In-memory tab state only**: Per-tab conversation URLs are stored in `chrome.storage.session` (never written to disk) and deleted when the tab closes. Only your last-selected provider name (`gemini`, `chatgpt`, `claude`, or `deepseek`) is saved in `localStorage`.

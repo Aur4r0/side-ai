@@ -11,22 +11,30 @@ chrome.runtime.onInstalled.addListener(async () => {
   await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   const rules = await (await fetch(chrome.runtime.getURL("rules.json"))).json();
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
-  const addRules = rules.map(({ id, origin, headers }) => ({
-    id,
-    condition: {
-      initiatorDomains: [chrome.runtime.id],
-      urlFilter: `|${origin}/`,
-      resourceTypes: ["sub_frame"],
-    },
-    action: {
-      type: "modifyHeaders",
-      // DNR cannot edit one CSP directive. Remove X-Frame-Options where sent,
-      // and limit any replacement frame-ancestors policy to this extension origin.
-      responseHeaders: headers.map(header => (header === "content-security-policy"
-        ? { header, operation: "set", value: `frame-ancestors ${self.location.origin}` }
-        : { header, operation: "remove" })),
-    },
-  }));
+  const addRules = rules.map(({ id, origin, headers, allowSelfInitiator }) => {
+    const host = new URL(origin).hostname;
+    const initiatorDomains = allowSelfInitiator ? [chrome.runtime.id, host] : [chrome.runtime.id];
+    const frameAncestors = allowSelfInitiator
+      ? `frame-ancestors 'self' ${self.location.origin}`
+      : `frame-ancestors ${self.location.origin}`;
+    return {
+      id,
+      condition: {
+        initiatorDomains,
+        urlFilter: `|${origin}/`,
+        resourceTypes: ["sub_frame"],
+      },
+      action: {
+        type: "modifyHeaders",
+        // DNR cannot edit one CSP directive. Remove X-Frame-Options where sent,
+        // and limit any replacement frame-ancestors policy to this extension origin
+        // (plus 'self' when a provider's own iframe self-navigations need to survive).
+        responseHeaders: headers.map(header => (header === "content-security-policy"
+          ? { header, operation: "set", value: frameAncestors }
+          : { header, operation: "remove" })),
+      },
+    };
+  });
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: existing.map(rule => rule.id),
     addRules,
