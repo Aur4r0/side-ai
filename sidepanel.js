@@ -50,6 +50,8 @@ function showToast(message, error = false) {
 
 function render() {
   const cfg = PROVIDERS[activeProvider];
+  if (cfg.theme) document.documentElement.dataset.theme = cfg.theme;
+  else delete document.documentElement.dataset.theme;
   skeletonEl.classList.toggle("is-hidden", !cfg.loading);
   for (const button of [btnPage, btnSelection, btnScreenshot, btnFullScreenshot]) {
     button.disabled = !!cfg.busy;
@@ -75,6 +77,9 @@ window.addEventListener("message", ({ origin, source, data }) => {
   if (data?.type === "SIDE_AI_READY") {
     cfg.ready = true;
     reveal(cfg);
+  } else if (data?.type === "SIDE_AI_THEME" && (data.theme === "dark" || data.theme === "light")) {
+    cfg.theme = data.theme;
+    if (cfg.name === activeProvider) render();
   } else if (data?.type === "SIDE_AI_URL_CHANGED" && cfg.owner != null) {
     const key = `${cfg.owner}:${cfg.name}`;
     const url = conversationUrl(cfg, data.url);

@@ -131,6 +131,41 @@
     }
   });
 
+  // Detect the provider's actual rendered theme (dark/light) so the side panel
+  // dock matches the active AI page even when it differs from OS appearance.
+  let lastTheme;
+  function detectTheme() {
+    for (const el of [document.body, document.documentElement, document.querySelector("main"), document.getElementById("root")]) {
+      if (!el) continue;
+      const bg = getComputedStyle(el).backgroundColor;
+      const match = bg?.match(/^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\s*\)$/);
+      if (!match) continue;
+      const alpha = match[4] === undefined ? 1 : parseFloat(match[4]);
+      if (alpha < 0.5) continue;
+      const lum = 0.2126 * Number(match[1]) + 0.7152 * Number(match[2]) + 0.0722 * Number(match[3]);
+      return lum < 140 ? "dark" : "light";
+    }
+    return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+
+  function reportTheme() {
+    const theme = detectTheme();
+    if (theme === lastTheme) return;
+    lastTheme = theme;
+    notify({ type: "SIDE_AI_THEME", theme });
+  }
+
+  const themeObserver = new MutationObserver(reportTheme);
+  for (const target of [document.documentElement, document.body]) {
+    if (target) {
+      themeObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ["class", "style", "data-theme", "data-color-scheme", "data-mode"],
+      });
+    }
+  }
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reportTheme);
+
   // Navigation API observes pushState/replaceState across isolated worlds.
   // Patching history here would only intercept this content script's calls.
   let lastUrl;
@@ -148,9 +183,13 @@
     if (event.persisted) {
       notify({ type: "SIDE_AI_READY" });
       lastUrl = null;
+      lastTheme = null;
       reportUrl();
+      reportTheme();
     }
   });
   notify({ type: "SIDE_AI_READY" });
   reportUrl();
+  reportTheme();
+  setTimeout(reportTheme, 500);
 })();
