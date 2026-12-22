@@ -12,7 +12,7 @@
       pickFileInput: inputs => inputs.find(input => input.accept.includes(".md")),
       pickImageInput: (inputs, picker) => inputs.find(input => input.accept.includes("image/")) || picker,
       chipSelector: "uploader-file-preview, .file-preview-chip",
-      isHome: pathname => /^\/app\/?$/.test(pathname),
+      isHome: pathname => /^\/(?:u\/\d+\/)?app\/?$/.test(pathname),
     },
     "chatgpt.com": {
       editorSelector: '.ProseMirror[contenteditable="true"], #prompt-textarea[contenteditable="true"], textarea#prompt-textarea',
@@ -60,6 +60,12 @@
     const image = config.pickImageInput(inputs, picker) || null;
     const chips = root.querySelectorAll(config.chipSelector).length;
     return { editor, root, picker, image, chips };
+  }
+
+  function readDraft(editor) {
+    if (!editor) return "";
+    const raw = editor instanceof HTMLTextAreaElement ? editor.value : editor.innerText;
+    return (raw || "").replace(/\r\n?/g, "\n").trim();
   }
 
   function isHome() {
@@ -139,7 +145,9 @@
       if (!view) throw new Error("Composer not ready — try again");
       if (automatic && !isHome()) throw new Error("Chat changed");
       if (action === "insert-text") await insertText(view.editor, text);
-      else if (action === "attach-file") await attachFile(view, file, automatic);
+      else if (action === "restore-draft") {
+        if (!readDraft(view.editor) && text) await insertText(view.editor, text);
+      } else if (action === "attach-file") await attachFile(view, file, automatic);
       else return;
       reply({ ok: true });
     } catch (error) {
@@ -182,6 +190,29 @@
   }
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reportTheme);
 
+  // Track unsent composer drafts in memory so closing/reopening the side panel
+  // (Cmd+B / Ctrl+B) can restore typed text if the provider clears it.
+  let lastDraft = "";
+  let draftTimer = 0;
+  function reportDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = 0;
+    const view = composer();
+    if (!view) return;
+    const text = readDraft(view.editor).slice(0, 20000);
+    if (text === lastDraft) return;
+    lastDraft = text;
+    notify({ type: "SIDE_AI_DRAFT", text });
+  }
+  function scheduleDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(reportDraft, 250);
+  }
+  document.addEventListener("input", scheduleDraft, true);
+  document.addEventListener("keyup", event => {
+    if (event.key === "Enter" || event.key === "Backspace" || event.key === "Delete") scheduleDraft();
+  }, true);
+
   // Navigation API observes pushState/replaceState across isolated worlds.
   // Patching history here would only intercept this content script's calls.
   let lastUrl;
@@ -191,10 +222,20 @@
     lastUrl = url;
     notify({ type: "SIDE_AI_URL_CHANGED", url });
   }
+  function flushState() {
+    reportUrl();
+    reportDraft();
+  }
   if (window.navigation) navigation.addEventListener("currententrychange", reportUrl);
   else setInterval(reportUrl, 1000);
   window.addEventListener("popstate", reportUrl);
-  window.addEventListener("pagehide", () => notify({ type: "SIDE_AI_LEAVING" }));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushState();
+  });
+  window.addEventListener("pagehide", () => {
+    flushState();
+    notify({ type: "SIDE_AI_LEAVING" });
+  });
   window.addEventListener("pageshow", event => {
     if (event.persisted) {
       notify({ type: "SIDE_AI_READY" });

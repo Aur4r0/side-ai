@@ -145,11 +145,25 @@ window.addEventListener("message", ({ origin, source, data }) => {
   } else if (data?.type === "SIDE_AI_THEME" && (data.theme === "dark" || data.theme === "light")) {
     cfg.theme = data.theme;
     if (cfg.name === activeProvider) render();
-  } else if (data?.type === "SIDE_AI_URL_CHANGED" && cfg.owner != null) {
-    const key = `${cfg.owner}:${cfg.name}`;
+  } else if (data?.type === "SIDE_AI_DRAFT" && cfg.windowId != null && typeof data.text === "string") {
+    const draftKey = `draft:${cfg.windowId}:${cfg.name}`;
+    if (data.text) chrome.storage.session.set({ [draftKey]: data.text });
+    else chrome.storage.session.remove(draftKey);
+  } else if (data?.type === "SIDE_AI_URL_CHANGED" && (cfg.owner != null || cfg.windowId != null)) {
+    const tabKey = cfg.owner != null ? `${cfg.owner}:${cfg.name}` : null;
+    const winKey = cfg.windowId != null ? `win:${cfg.windowId}:${cfg.name}` : null;
     const url = conversationUrl(cfg, data.url);
-    if (url) chrome.storage.session.set({ [key]: url });
-    else if (data.url === cfg.homeUrl || data.url === `${cfg.homeUrl}/` || data.url === `${cfg.origin}/`) chrome.storage.session.remove(key);
+    const isHomeUrl = data.url === cfg.homeUrl || data.url === `${cfg.homeUrl}/` || data.url === `${cfg.origin}/` ||
+      (cfg.name === "gemini" && /^https:\/\/gemini\.google\.com\/u\/\d+\/app\/?$/.test(data.url));
+    if (url) {
+      const updates = {};
+      if (tabKey) updates[tabKey] = url;
+      if (winKey) updates[winKey] = url;
+      chrome.storage.session.set(updates);
+    } else if (isHomeUrl) {
+      const removals = [tabKey, winKey].filter(Boolean);
+      if (removals.length) chrome.storage.session.remove(removals);
+    }
   } else if (data?.type === "SIDE_AI_LEAVING") {
     cfg.ready = false;
     cancelPending(cfg.frame);
@@ -193,7 +207,16 @@ async function waitForComposer(cfg, frame, needsFiles) {
   throw new Error(`${cfg.label} not ready — check sign-in or retry`);
 }
 
-function startChat(cfg, tab, resumeUrl) {
+async function restoreDraftIfSaved(cfg, frame, draft) {
+  if (!draft) return;
+  try {
+    await waitForComposer(cfg, frame, false);
+    if (cfg.frame !== frame) return;
+    await send(cfg, { action: "restore-draft", text: draft });
+  } catch {}
+}
+
+function startChat(cfg, tab, resumeUrl, savedDraft) {
   // The element itself is the generation. An SPA's URL is not its iframe.src.
   // Only opening a provider or pressing + creates a generation, never load.
   const previous = cfg.frame;
@@ -202,6 +225,7 @@ function startChat(cfg, tab, resumeUrl) {
   const frame = previous.cloneNode(false);
   cfg.frame = frame;
   cfg.owner = tab?.id;
+  cfg.windowId = tab?.windowId;
   cfg.ready = false;
   cfg.loading = true;
   cfg.unready = false;
@@ -218,10 +242,12 @@ function startChat(cfg, tab, resumeUrl) {
   previous.replaceWith(frame);
   hibernateIdleFrames();
   render();
+  if (savedDraft) restoreDraftIfSaved(cfg, frame, savedDraft);
 }
 
-// Bind each frame to its opening tab. Glancing at a different tab does not
-// move the chat; manual context actions always read the currently active tab.
+// Restore per-tab conversation first, falling back to the window's most recent
+// conversation for that provider so closing/reopening the side panel (Cmd+B /
+// Ctrl+B) or switching tabs keeps your ongoing chat instead of resetting it.
 async function setActiveProvider(name, persist = true, fresh = false) {
   const epoch = ++activation;
   let tab;
@@ -230,13 +256,17 @@ async function setActiveProvider(name, persist = true, fresh = false) {
     if (location.protocol !== "chrome-extension:") return;
     [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab) {
-      const keys = ["active", ...PROVIDER_IDS].map(key => `${tab.id}:${key}`);
+      const keys = [
+        `${tab.id}:active`,
+        `win:${tab.windowId}:active`,
+        ...PROVIDER_IDS.flatMap(id => [`${tab.id}:${id}`, `win:${tab.windowId}:${id}`, `draft:${tab.windowId}:${id}`]),
+      ];
       state = await chrome.storage.session.get(keys);
     }
     if (epoch !== activation) return;
   }
   if (!name) {
-    name = state[`${tab?.id}:active`];
+    name = state[`${tab?.id}:active`] || state[`win:${tab?.windowId}:active`];
     try { name ||= localStorage.getItem(STORAGE_KEY); } catch {}
   }
   activeProvider = Object.hasOwn(PROVIDERS, name) ? name : PROVIDER_IDS[0];
@@ -248,13 +278,20 @@ async function setActiveProvider(name, persist = true, fresh = false) {
     cfg.tab.tabIndex = selected ? 0 : -1;
     cfg.frame.classList.toggle("is-active", selected);
     if (selected && (fresh || !cfg.frame.hasAttribute("src"))) {
-      const key = `${tab?.id}:${cfg.name}`;
-      if (fresh && tab) chrome.storage.session.remove(key);
-      startChat(cfg, tab, fresh ? null : conversationUrl(cfg, state[key]));
+      const tabKey = `${tab?.id}:${cfg.name}`;
+      const winKey = `win:${tab?.windowId}:${cfg.name}`;
+      const draftKey = `draft:${tab?.windowId}:${cfg.name}`;
+      if (fresh && tab) chrome.storage.session.remove([tabKey, winKey, draftKey]);
+      const resumeUrl = fresh ? null : (conversationUrl(cfg, state[tabKey]) || conversationUrl(cfg, state[winKey]));
+      const savedDraft = fresh ? "" : (state[draftKey] || "");
+      startChat(cfg, tab, resumeUrl, savedDraft);
     }
   }
-  const { owner } = PROVIDERS[activeProvider];
-  if (owner != null) chrome.storage.session.set({ [`${owner}:active`]: activeProvider });
+  const activeCfg = PROVIDERS[activeProvider];
+  const activeUpdates = {};
+  if (activeCfg.owner != null) activeUpdates[`${activeCfg.owner}:active`] = activeProvider;
+  if (activeCfg.windowId != null) activeUpdates[`win:${activeCfg.windowId}:active`] = activeProvider;
+  if (Object.keys(activeUpdates).length) chrome.storage.session.set(activeUpdates);
   render();
   if (persist) {
     try { localStorage.setItem(STORAGE_KEY, activeProvider); } catch {}

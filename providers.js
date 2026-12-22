@@ -7,7 +7,7 @@ export const PROVIDER_DEFS = [
     label: "Gemini",
     homeUrl: "https://gemini.google.com/app",
     origin: "https://gemini.google.com",
-    conversationPath: /^\/(app|gem)\/[\w-]+(?:\/[\w-]+)*\/?$/,
+    conversationPath: /^\/(?:u\/\d+\/)?(app|gem)\/[\w-]+(?:\/[\w-]+)*\/?$/,
     iconSvg: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5C13.1 8.1 15.9 10.9 21.5 12C15.9 13.1 13.1 15.9 12 21.5C10.9 15.9 8.1 13.1 2.5 12C8.1 10.9 10.9 8.1 12 2.5Z"/></svg>`,
   },
   {
@@ -23,7 +23,7 @@ export const PROVIDER_DEFS = [
     label: "Claude",
     homeUrl: "https://claude.ai/new",
     origin: "https://claude.ai",
-    conversationPath: /^\/chat\/[\w-]+\/?$/,
+    conversationPath: /^\/(?:chat|project)\/[\w-]+(?:\/[\w-]+)*\/?$/,
     iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="5.6" y2="18.4"/></svg>`,
   },
   {

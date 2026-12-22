@@ -1,8 +1,14 @@
 import { PROVIDER_IDS } from "./providers.js";
 
-// Tab IDs are session-scoped. Do not leave conversation URLs on disk.
+// Tab and window IDs are session-scoped. Do not leave conversation URLs or drafts on disk.
 chrome.tabs.onRemoved.addListener(id => {
   chrome.storage.session.remove([`${id}:active`, ...PROVIDER_IDS.map(provider => `${id}:${provider}`)]);
+});
+chrome.windows.onRemoved.addListener(id => {
+  chrome.storage.session.remove([
+    `win:${id}:active`,
+    ...PROVIDER_IDS.flatMap(provider => [`win:${id}:${provider}`, `draft:${id}:${provider}`]),
+  ]);
 });
 
 // Dynamic rules survive worker shutdown. Install atomically with this unpacked
