@@ -3,7 +3,7 @@
   if (self === top || location.ancestorOrigins[0] !== panel || globalThis.sideAIBridge) return;
   globalThis.sideAIBridge = true;
 
-  // Centralized per-provider DOM selectors and home-route checks.
+  // Centralized per-provider DOM selectors.
   const PROVIDER_CONFIGS = {
     "gemini.google.com": {
       editorSelector: 'rich-textarea [contenteditable="true"], .ql-editor[contenteditable="true"]',
@@ -12,7 +12,6 @@
       pickFileInput: inputs => inputs.find(input => input.accept.includes(".md")),
       pickImageInput: (inputs, picker) => inputs.find(input => input.accept.includes("image/")) || picker,
       chipSelector: "uploader-file-preview, .file-preview-chip",
-      isHome: pathname => /^\/(?:u\/\d+\/)?app\/?$/.test(pathname),
     },
     "chatgpt.com": {
       editorSelector: '.ProseMirror[contenteditable="true"], #prompt-textarea[contenteditable="true"], textarea#prompt-textarea',
@@ -21,7 +20,6 @@
       pickFileInput: inputs => inputs.find(input => input.multiple && !input.accept),
       pickImageInput: (_inputs, picker) => picker,
       chipSelector: '[class~="group/composer-attachment"], [data-testid="file-thumbnail"]',
-      isHome: pathname => pathname === "/",
     },
     "claude.ai": {
       editorSelector: '[data-testid="chat-input"][contenteditable="true"], .ProseMirror[contenteditable="true"][role="textbox"]',
@@ -30,7 +28,6 @@
       pickFileInput: inputs => inputs.find(input => input.multiple) || inputs[0],
       pickImageInput: (_inputs, picker) => picker,
       chipSelector: '[data-testid="file-thumbnail"], [data-cds-attachment]',
-      isHome: pathname => /^\/(new)?\/?$/.test(pathname),
     },
     "chat.deepseek.com": {
       editorSelector: 'textarea.ds-scroll-area, textarea[name="search"], textarea',
@@ -39,7 +36,6 @@
       pickFileInput: inputs => inputs.find(input => input.multiple) || inputs[0],
       pickImageInput: (_inputs, picker) => picker,
       chipSelector: '.ds-animated-size-item > div[tabindex="0"]',
-      isHome: pathname => pathname === "/",
     },
   };
 
@@ -48,10 +44,15 @@
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const notify = data => parent.postMessage(data, panel);
 
+  // Lightweight editor lookup for draft tracking (avoids scanning file inputs/chips).
+  function findEditor() {
+    return [...document.querySelectorAll(config.editorSelector)]
+      .find(el => el.closest(config.containerSelector) && el.getClientRects().length) || null;
+  }
+
   // Re-query on every operation: SPAs replace the composer on navigation.
   function composer() {
-    const editor = [...document.querySelectorAll(config.editorSelector)]
-      .find(el => el.closest(config.containerSelector) && el.getClientRects().length);
+    const editor = findEditor();
     if (!editor) return null;
     const root = editor.closest(config.containerSelector);
     const inputRoot = config.fileInputScope === "document" ? document : root;
@@ -66,10 +67,6 @@
     if (!editor) return "";
     const raw = editor instanceof HTMLTextAreaElement ? editor.value : editor.innerText;
     return (raw || "").replace(/\r\n?/g, "\n").trim();
-  }
-
-  function isHome() {
-    return config.isHome(location.pathname);
   }
 
   async function insertText(editor, text) {
@@ -94,7 +91,7 @@
     if (!editor.isConnected || editor.textContent === before) throw new Error("Could not insert text — try again");
   }
 
-  async function attachFile(view, file, automatic) {
+  async function attachFile(view, file) {
     const input = file.type === "image/png" ? view.image : view.picker;
     if (!input) throw new Error("File upload unavailable — check your chat");
     const transfer = new DataTransfer();
@@ -120,7 +117,7 @@
       const check = () => {
         const current = composer();
         if (current && current.chips > view.chips) {
-          if (!automatic) current.editor.focus();
+          current.editor.focus();
           done(true);
         }
       };
@@ -134,20 +131,19 @@
 
   window.addEventListener("message", async event => {
     if (event.origin !== panel || event.source !== parent || event.data?.type !== "SIDE_AI_CMD") return;
-    const { action, requestId, file, text, automatic } = event.data;
+    const { action, requestId, file, text } = event.data;
     const reply = payload => notify({ type: "SIDE_AI_RESULT", requestId, ...payload });
     try {
       if (action === "get-url") return reply({ ok: true, url: location.href });
       const view = composer();
       if (action === "ping") {
-        return reply({ ok: true, ready: !!view && (!file || !!(view.picker && view.image)), home: isHome() });
+        return reply({ ok: true, ready: !!view && (!file || !!(view.picker && view.image)) });
       }
       if (!view) throw new Error("Composer not ready — try again");
-      if (automatic && !isHome()) throw new Error("Chat changed");
       if (action === "insert-text") await insertText(view.editor, text);
       else if (action === "restore-draft") {
         if (!readDraft(view.editor) && text) await insertText(view.editor, text);
-      } else if (action === "attach-file") await attachFile(view, file, automatic);
+      } else if (action === "attach-file") await attachFile(view, file);
       else return;
       reply({ ok: true });
     } catch (error) {
@@ -197,20 +193,24 @@
   function reportDraft() {
     clearTimeout(draftTimer);
     draftTimer = 0;
-    const view = composer();
-    if (!view) return;
-    const text = readDraft(view.editor).slice(0, 20000);
+    const editor = findEditor();
+    if (!editor) return;
+    const text = readDraft(editor).slice(0, 20000);
     if (text === lastDraft) return;
     lastDraft = text;
     notify({ type: "SIDE_AI_DRAFT", text });
   }
-  function scheduleDraft() {
+  function scheduleDraft(event) {
+    if (event?.target instanceof Node) {
+      const editor = findEditor();
+      if (!editor || !editor.contains(event.target)) return;
+    }
     clearTimeout(draftTimer);
     draftTimer = setTimeout(reportDraft, 250);
   }
   document.addEventListener("input", scheduleDraft, true);
   document.addEventListener("keyup", event => {
-    if (event.key === "Enter" || event.key === "Backspace" || event.key === "Delete") scheduleDraft();
+    if (event.key === "Enter" || event.key === "Backspace" || event.key === "Delete") scheduleDraft(event);
   }, true);
 
   // Navigation API observes pushState/replaceState across isolated worlds.

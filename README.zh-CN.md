@@ -23,7 +23,7 @@ Side AI 直接把 **Gemini**、**ChatGPT**、**Claude**、**DeepSeek** 钉在当
 
 - **四大 AI，一键丝滑切换**：在 [Gemini](https://gemini.google.com)、[ChatGPT](https://chatgpt.com)、[Claude](https://claude.ai)、[DeepSeek](https://chat.deepseek.com) 之间秒切，不用离开正在浏览的网页；支持方向键（`←` / `→` / `Home` / `End`）循环切换。
 - **按需抓取上下文，零打扰**：切换 AI 或点击 **`+`** 只开干净对话，不自动抓网页也不乱传文件；需要时点击底部四个一键工具即可：
-  - **Page（整页文本）** — 提取当前网页全部可见文字（支持 Shadow DOM 与同源 iframe），打包成 `.md` 文件挂进输入框。
+  - **Page（智能正文 Markdown）** — 自动识别网页主内容区并过滤导航栏、侧边栏、页脚、推荐阅读和弹窗，输出带标题、代码块、列表、引用的规范 `.md` 附件（针对博客、GitHub、X、Linux.do 论坛及一般网页优化，正文过短时自动回退全页提取）。
   - **Select（划选文本）** — 把你在网页里高亮选中的片段（自动跳过密码框）用 Markdown 代码块包好直接插入输入框。
   - **Shot（当前屏截图）** — 截取当前可见视口 `.png` 并挂进输入框。
   - **Full（整页长截图）** — 自动从头滚到底逐屏拼接完整长图 `.png` 并挂进输入框（支持普通页面滚动与内部滚动容器）。
@@ -38,7 +38,7 @@ Side AI 直接把 **Gemini**、**ChatGPT**、**Claude**、**DeepSeek** 钉在当
 Side AI 是纯原生 HTML/CSS/JS，零构建、零 npm 依赖：
 
 1. **获取扩展文件**：
-   - **直接下载 Release（推荐）：** 前往 [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) 下载 `side-ai-v1.4.2.zip` 并解压。
+   - **直接下载 Release（推荐）：** 前往 [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) 下载 `side-ai-v1.5.0.zip` 并解压。
    - **或者克隆源码：**
      ```sh
      git clone https://github.com/Aur4r0/side-ai.git

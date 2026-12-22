@@ -107,10 +107,12 @@ function cancelPending(frame) {
   }
 }
 
-function reveal(cfg) {
+function reveal(cfg, allowUnready = false) {
   clearTimeout(cfg.timer);
+  clearTimeout(cfg.unreadyTimer);
   cfg.loading = false;
-  cfg.unready = !cfg.ready;
+  if (cfg.ready) cfg.unready = false;
+  else if (allowUnready) cfg.unready = true;
   render();
 }
 
@@ -125,6 +127,7 @@ function hibernateIdleFrames() {
     if (!candidate) break;
     live.splice(live.indexOf(candidate), 1);
     clearTimeout(candidate.timer);
+    clearTimeout(candidate.unreadyTimer);
     cancelPending(candidate.frame);
     const blank = createFrameElement(candidate);
     candidate.frame.replaceWith(blank);
@@ -222,6 +225,7 @@ function startChat(cfg, tab, resumeUrl, savedDraft) {
   const previous = cfg.frame;
   cancelPending(previous);
   clearTimeout(cfg.timer);
+  clearTimeout(cfg.unreadyTimer);
   const frame = previous.cloneNode(false);
   cfg.frame = frame;
   cfg.owner = tab?.id;
@@ -232,12 +236,26 @@ function startChat(cfg, tab, resumeUrl, savedDraft) {
   cfg.busy = false;
   const loaded = () => {
     if (cfg.frame !== frame) return;
+    if (!cfg.ready) {
+      cancelPending(frame);
+      reveal(cfg, false);
+      // Grace period for provider-bridge.js (document_idle) to post SIDE_AI_READY
+      // so the recovery bar never flashes during normal page loads.
+      cfg.unreadyTimer = setTimeout(() => {
+        if (cfg.frame === frame && !cfg.ready) reveal(cfg, true);
+      }, 1200);
+    } else {
+      reveal(cfg, false);
+    }
+  };
+  const failed = () => {
+    if (cfg.frame !== frame) return;
     if (!cfg.ready) cancelPending(frame);
-    reveal(cfg);
+    reveal(cfg, true);
   };
   frame.addEventListener("load", loaded);
-  frame.addEventListener("error", loaded);
-  cfg.timer = setTimeout(loaded, 8500);
+  frame.addEventListener("error", failed);
+  cfg.timer = setTimeout(failed, 8500);
   frame.src = resumeUrl || cfg.homeUrl;
   previous.replaceWith(frame);
   hibernateIdleFrames();
@@ -327,7 +345,7 @@ async function runAction(cfg, button) {
     const file = await makeFile(tab);
     await checkTab(tab);
     if (!current() || !cfg.ready) return;
-    await send(cfg, { action: "attach-file", file, automatic: false });
+    await send(cfg, { action: "attach-file", file });
     if (current()) showToast(`Attached ${label}`);
   } catch (error) {
     if (current()) showToast(error.message, true);

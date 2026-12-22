@@ -23,7 +23,7 @@ Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to
 
 - **4 AI Providers, 1 Sleek Dock**: Instantly switch between [Gemini](https://gemini.google.com), [ChatGPT](https://chatgpt.com), [Claude](https://claude.ai), and [DeepSeek](https://chat.deepseek.com) without leaving your current tab. Supports `ArrowLeft` / `ArrowRight` / `Home` / `End` keyboard cycling.
 - **On-Demand Context Actions (No Unwanted Uploads)**: Switching AIs or clicking **`+`** opens a clean chat immediately—nothing is captured or uploaded until you click one of the dock tools:
-  - **Page** — Extracts the active page's visible content (including Shadow DOM & same-origin iframes) as a `.md` attachment.
+  - **Page** — Extracts the active page's main content as clean structured Markdown (headings, fenced code blocks, lists, blockquotes) while stripping navbars, sidebars, footers, and popups—tailored for blogs, GitHub, X, Discourse forums (e.g. Linux.do), and general webpages, with automatic full-page fallback.
   - **Select** — Grabs your highlighted text (excluding password fields) and inserts it wrapped in a Markdown code fence.
   - **Shot** — Captures the visible viewport as a `.png` attachment.
   - **Full** — Scrolls top-to-bottom and stitches a full-page `.png` screenshot (supports both window scroll and inner scroll containers).
@@ -38,7 +38,7 @@ Side AI pins **Gemini**, **ChatGPT**, **Claude**, and **DeepSeek** right next to
 Side AI is 100% vanilla HTML/CSS/JS—no bundler, no `npm install`, no build step.
 
 1. **Get the extension**:
-   - **Download a release (recommended):** Grab `side-ai-v1.4.2.zip` from [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) and unzip it.
+   - **Download a release (recommended):** Grab `side-ai-v1.5.0.zip` from [GitHub Releases](https://github.com/Aur4r0/side-ai/releases/latest) and unzip it.
    - **Or clone from source:**
      ```sh
      git clone https://github.com/Aur4r0/side-ai.git

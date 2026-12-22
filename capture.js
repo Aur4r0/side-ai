@@ -29,6 +29,20 @@ function filename(url, extension, suffix = "") {
 
 function extractPageMarkdown(maxChars = 500000) {
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "CANVAS", "HEAD", "META", "LINK", "TITLE"]);
+  const NOISE_TAGS = new Set(["NAV", "ASIDE", "FOOTER"]);
+  const NOISE_ROLES = new Set(["navigation", "banner", "contentinfo", "complementary", "dialog", "alertdialog", "menu", "menubar", "toolbar", "search"]);
+  const NOISE_HINT_RE = /\b(cookie|consent|gdpr|breadcrumb|share-buttons|social-share|related-posts|table-of-contents|toc-sidebar|site-header|site-footer|nav-sidebar|sidebar-wrapper|suggested-topics|more-topics)\b/i;
+  const NOISE_SELECTORS = [
+    '[data-testid="sidebarColumn"]',
+    '[data-testid="BottomBar"]',
+    '[data-testid="DMDrawer"]',
+    ".sidebar-wrapper",
+    ".timeline-container",
+    ".more-topics__container",
+    ".suggested-topics",
+    ".topic-footer-main-buttons",
+    ".d-header",
+  ].join(",");
   const BLOCK_TAGS = new Set([
     "ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DD", "DETAILS", "DIALOG", "DIV", "DL", "DT",
     "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER",
@@ -42,7 +56,7 @@ function extractPageMarkdown(maxChars = 500000) {
     .trim();
 
   const isHidden = (el, win) => {
-    if (el.hidden) return true;
+    if (el.hidden || el.getAttribute?.("aria-hidden") === "true") return true;
     return win.getComputedStyle?.(el)?.display === "none";
   };
 
@@ -60,44 +74,92 @@ function extractPageMarkdown(maxChars = 500000) {
       display === "list-item" || display === "table" || display === "table-row";
   };
 
-  const markWalkAncestors = root => {
-    const ancestors = new Set();
-    if (!root) return ancestors;
-    const mark = node => {
-      for (let cur = node; cur && !ancestors.has(cur); cur = cur.parentNode) {
-        ancestors.add(cur);
-      }
-    };
-    if (root.shadowRoot || root.tagName === "IFRAME" || root.tagName === "SLOT") mark(root);
-    if (typeof root.querySelectorAll === "function") {
-      for (const el of root.querySelectorAll("*")) {
-        if (el.shadowRoot || el.tagName === "IFRAME" || el.tagName === "SLOT") mark(el);
-      }
+  const isNoise = (el, rootEl) => {
+    if (el === rootEl) return false;
+    if (NOISE_TAGS.has(el.tagName)) return true;
+    const role = el.getAttribute?.("role")?.toLowerCase();
+    if (role && NOISE_ROLES.has(role)) return true;
+    if (el.tagName === "HEADER" && !el.closest("article") && !el.querySelector("h1")) return true;
+    try {
+      if (el.matches?.(NOISE_SELECTORS)) return true;
+    } catch {}
+    const hint = `${el.id || ""} ${typeof el.className === "string" ? el.className : ""}`;
+    if (NOISE_HINT_RE.test(hint) && !el.querySelector("h1") && (el.innerText?.length || 0) < 1500) {
+      return true;
     }
-    return ancestors;
+    return false;
   };
 
-  const collectFromRoot = (root, win, visitedDocs) => {
-    if (!root) return "";
-    const rootAncestors = markWalkAncestors(root);
-    if (!rootAncestors.size && typeof root.innerText === "string") {
-      return root.innerText;
+  const scoreCandidate = el => {
+    if (!el || isHidden(el, window)) return 0;
+    const text = (el.innerText || "").trim();
+    const len = text.length;
+    if (len < 80) return 0;
+    let linkLen = 0;
+    for (const a of el.querySelectorAll("a")) {
+      linkLen += (a.innerText || "").trim().length;
     }
+    const linkDensity = Math.min(1, linkLen / Math.max(1, len));
+    const paragraphs = el.querySelectorAll("p, pre, li, blockquote").length;
+    return len * (1 - linkDensity * 0.7) + Math.min(paragraphs, 40) * 25;
+  };
 
+  const findMainRoot = () => {
+    // 1. Thread / forum / primary-column containers (X, Discourse/Linux.do, GitHub)
+    for (const sel of ['[data-testid="primaryColumn"]', ".topic-area", "#main-outlet", "#repo-content-turbo-frame"]) {
+      const el = document.querySelector(sel);
+      if (el && !isHidden(el, window) && (el.innerText || "").trim().length >= 120) return el;
+    }
+    // 2. Single substantial <article> (blogs, docs, news). Multiple <article>s
+    //    (threads, feeds, forums) fall through to <main> so replies are kept.
+    const articles = [...document.querySelectorAll("article")].filter(el => !isHidden(el, window) && (el.innerText || "").trim().length >= 200);
+    if (articles.length === 1) return articles[0];
+    // 3. Score semantic main & common prose containers
+    const candidates = [
+      ...document.querySelectorAll('main, [role="main"], .markdown-body, #mw-content-text, #js_content, .post-content, .article-content, .entry-content, .prose'),
+    ];
+    let best = null;
+    let bestScore = 0;
+    for (const el of candidates) {
+      const score = scoreCandidate(el);
+      if (score > bestScore) {
+        best = el;
+        bestScore = score;
+      }
+    }
+    return best || document.body || document.documentElement;
+  };
+
+  const fenceFor = text => {
+    let maxRun = 0;
+    for (const match of text.matchAll(/`+/g)) {
+      if (match[0].length > maxRun) maxRun = match[0].length;
+    }
+    return "`".repeat(Math.max(3, maxRun + 1));
+  };
+
+  const collectFromRoot = (root, win, visitedDocs, filterNoise) => {
+    if (!root) return "";
     const parts = [];
-    const pushBreak = () => {
-      if (parts.length && !parts[parts.length - 1].endsWith("\n")) parts.push("\n");
+    const pushBreak = (double = false) => {
+      if (!parts.length) return;
+      const tail = parts[parts.length - 1];
+      if (double) {
+        if (!tail.endsWith("\n\n")) parts.push(tail.endsWith("\n") ? "\n" : "\n\n");
+      } else if (!tail.endsWith("\n")) {
+        parts.push("\n");
+      }
     };
 
-    const walk = (node, currentWin, walkAncestors) => {
+    const walk = (node, currentWin, ctx) => {
       if (!node) return;
       if (node.nodeType === 3) {
         if (!isVisibleText(node, currentWin)) return;
         const ws = currentWin.getComputedStyle?.(node.parentElement)?.whiteSpace || "";
-        const preserve = ws.startsWith("pre");
+        const preserve = ctx.inPre || ws.startsWith("pre");
         const raw = node.nodeValue || "";
         let val = preserve ? raw : raw.replace(/\s+/g, " ");
-        if (!preserve && (!parts.length || /\s$/.test(parts[parts.length - 1]))) {
+        if (!preserve && (!parts.length || /[\s(]$/.test(parts[parts.length - 1]))) {
           val = val.replace(/^ /, "");
         }
         if (val) parts.push(val);
@@ -106,13 +168,84 @@ function extractPageMarkdown(maxChars = 500000) {
       if (node.nodeType !== 1 && node.nodeType !== 11) return;
 
       if (node.nodeType === 1) {
-        if (SKIP_TAGS.has(node.tagName)) return;
+        const tag = node.tagName;
+        if (SKIP_TAGS.has(tag)) return;
         if (isHidden(node, currentWin)) return;
-        if (node.tagName === "BR") {
+        if (filterNoise && isNoise(node, root)) return;
+
+        if (tag === "BR") {
           parts.push("\n");
           return;
         }
-        if (node.tagName === "IFRAME") {
+        if (tag === "HR") {
+          pushBreak(true);
+          parts.push("---");
+          pushBreak(true);
+          return;
+        }
+        if (tag === "PRE") {
+          const codeEl = node.querySelector("code");
+          const rawCode = (codeEl?.innerText || node.innerText || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+          if (rawCode.trim()) {
+            const langMatch = (codeEl?.className || node.className || "").match(/\blanguage-([a-z0-9_+-]+)/i);
+            const lang = langMatch ? langMatch[1] : "";
+            const fence = fenceFor(rawCode);
+            pushBreak(true);
+            parts.push(`${fence}${lang}\n${rawCode}\n${fence}`);
+            pushBreak(true);
+          }
+          return;
+        }
+        if (tag === "CODE" && !ctx.inPre) {
+          const inline = (node.innerText || "").replace(/\s+/g, " ").trim();
+          if (inline) {
+            const tick = inline.includes("`") ? "``" : "`";
+            parts.push(`${tick}${inline}${tick}`);
+          }
+          return;
+        }
+        if (/^H[1-6]$/.test(tag)) {
+          const heading = clean(collectChildren(node, currentWin, ctx));
+          if (heading) {
+            pushBreak(true);
+            parts.push(`${"#".repeat(Number(tag[1]))} ${heading.replace(/\n+/g, " ")}`);
+            pushBreak(true);
+          }
+          return;
+        }
+        if (tag === "BLOCKQUOTE") {
+          const quoted = clean(collectChildren(node, currentWin, ctx));
+          if (quoted) {
+            pushBreak(true);
+            parts.push(quoted.split("\n").map(line => (line ? `> ${line}` : ">")).join("\n"));
+            pushBreak(true);
+          }
+          return;
+        }
+        if (tag === "LI") {
+          const item = clean(collectChildren(node, currentWin, ctx));
+          if (item) {
+            pushBreak(false);
+            const prefix = ctx.ordered ? `${ctx.index}. ` : "- ";
+            parts.push(`${prefix}${item.replace(/\n/g, "\n  ")}`);
+            pushBreak(false);
+          }
+          return;
+        }
+        if (tag === "OL" || tag === "UL") {
+          pushBreak(true);
+          let idx = 1;
+          for (const child of node.childNodes) {
+            if (child.nodeType === 1 && child.tagName === "LI") {
+              walk(child, currentWin, { ...ctx, ordered: tag === "OL", index: idx++ });
+            } else {
+              walk(child, currentWin, ctx);
+            }
+          }
+          pushBreak(true);
+          return;
+        }
+        if (tag === "IFRAME") {
           try {
             const rect = node.getBoundingClientRect?.();
             if (rect && rect.width === 0 && rect.height === 0) return;
@@ -120,57 +253,65 @@ function extractPageMarkdown(maxChars = 500000) {
             const frameWin = node.contentWindow || currentWin;
             if (frameDoc?.body && !visitedDocs.has(frameDoc)) {
               visitedDocs.add(frameDoc);
-              const frameText = clean(collectFromRoot(frameDoc.body, frameWin, visitedDocs));
+              const frameText = clean(collectFromRoot(frameDoc.body, frameWin, visitedDocs, filterNoise));
               if (frameText) {
-                pushBreak();
+                pushBreak(true);
                 parts.push(frameText);
-                pushBreak();
+                pushBreak(true);
               }
             }
           } catch {}
           return;
         }
-        if (node.tagName === "SLOT" && typeof node.assignedNodes === "function") {
+        if (tag === "SLOT" && typeof node.assignedNodes === "function") {
           const assigned = node.assignedNodes({ flatten: true });
           const children = assigned.length ? assigned : [...node.childNodes];
-          for (const child of children) {
-            const childAncestors = child.nodeType === 1 ? markWalkAncestors(child) : walkAncestors;
-            walk(child, currentWin, childAncestors);
-          }
+          for (const child of children) walk(child, currentWin, ctx);
           return;
         }
-        if (node.tagName === "TD" || node.tagName === "TH") {
+        if (tag === "TD" || tag === "TH") {
           if (parts.length && !/[\n\t]$/.test(parts[parts.length - 1])) parts.push("\t");
         }
+
         const block = isBlock(node, currentWin);
-        if (block) pushBreak();
+        if (block) pushBreak(tag === "P");
 
         if (node.shadowRoot) {
-          walk(node.shadowRoot, currentWin, markWalkAncestors(node.shadowRoot));
-        } else if (node.tagName === "DETAILS" && !node.open) {
+          walk(node.shadowRoot, currentWin, ctx);
+        } else if (tag === "DETAILS" && !node.open) {
           const summary = [...node.children].find(child => child.tagName === "SUMMARY");
-          if (summary) walk(summary, currentWin, walkAncestors);
-        } else if (!walkAncestors.has(node) && typeof node.innerText === "string") {
-          const sub = node.innerText;
-          if (sub) parts.push(sub);
+          if (summary) walk(summary, currentWin, ctx);
         } else {
-          for (const child of node.childNodes) walk(child, currentWin, walkAncestors);
+          for (const child of node.childNodes) walk(child, currentWin, ctx);
         }
 
-        if (block) pushBreak();
+        if (block) pushBreak(tag === "P");
         return;
       }
 
-      for (const child of node.childNodes) walk(child, currentWin, walkAncestors);
+      for (const child of node.childNodes) walk(child, currentWin, ctx);
     };
 
-    walk(root, win, rootAncestors);
+    const collectChildren = (el, currentWin, ctx) => {
+      const savedLen = parts.length;
+      if (el.shadowRoot) walk(el.shadowRoot, currentWin, ctx);
+      else for (const child of el.childNodes) walk(child, currentWin, ctx);
+      return parts.splice(savedLen).join("");
+    };
+
+    walk(root, win, { inPre: false, ordered: false, index: 1 });
     return parts.join("");
   };
 
-  const root = document.body || document.documentElement;
-  const visitedDocs = new Set([document]);
-  const text = clean(collectFromRoot(root, window, visitedDocs));
+  const body = document.body || document.documentElement;
+  const mainRoot = findMainRoot();
+  let text = clean(collectFromRoot(mainRoot, window, new Set([document]), true));
+  if (text.length < 150 && mainRoot !== body) {
+    text = clean(collectFromRoot(body, window, new Set([document]), true));
+  }
+  if (text.length < 80) {
+    text = clean(collectFromRoot(body, window, new Set([document]), false));
+  }
   if (!text) return null;
   const content = text.length > maxChars
     ? `${text.slice(0, maxChars)}\n\n[Truncated: showing first ${maxChars.toLocaleString("en-US")} of ${text.length.toLocaleString("en-US")} characters]`
